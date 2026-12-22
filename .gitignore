@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Local datasets, backups, generated downloads and outputs
+backups/
+_trash/
+download/
+data/open_datasets/
+data/corpus/
+data/training/
+examples/output/
+
+# Audio files: keep only small tracked sample assets
+*.mp3
+*.flac
+*.ogg
+*.m4a
+*.aac
+*.opus
+*.pcm
+*.raw
+*.wav
+!data/sample_audio/**
+!data/sample_sections/**
+
+# Local logs and temporary download parts
+*.log
+*.parts/
+*.tmp
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

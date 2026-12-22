@@ -1,0 +1,73 @@
+name: Download FSD50K target subset
+
+on:
+  workflow_dispatch:
+    inputs:
+      fsd_max_total:
+        description: "FSD50K target clips max total"
+        required: false
+        default: "1500"
+      threads:
+        description: "Per-file download threads"
+        required: false
+        default: "8"
+      url_template:
+        description: "Audio URL template; {item_id} is expanded"
+        required: false
+        default: "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/eval/{item_id}.wav"
+      retention_days:
+        description: "Artifact retention days"
+        required: false
+        default: "7"
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download FSD50K eval labels
+        run: |
+          mkdir -p data/open_datasets/instrument_external
+          curl -L --fail --retry 3 \
+            -o data/open_datasets/instrument_external/fsd50k_eval.csv \
+            "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/labels/eval.csv"
+
+      - name: Build target manifest
+        run: |
+          python lib/tools/dev/instrument_external_subset.py \
+            --fsd-eval-csv data/open_datasets/instrument_external/fsd50k_eval.csv \
+            --out-dir data/open_datasets/instrument_external \
+            --fsd-max-total "${{ inputs.fsd_max_total }}" \
+            --fsd-max-per-class 100
+
+      - name: Download selected clips
+        run: |
+          python lib/tools/dev/instrument_external_download.py \
+            --manifest data/open_datasets/instrument_external/fsd50k_target_manifest.csv \
+            --url-template "${{ inputs.url_template }}" \
+            --out-dir download/fsd50k \
+            --threads "${{ inputs.threads }}" \
+            --chunk-size 1048576 \
+            --file-workers 4
+
+      - name: Package selected clips
+        run: |
+          tar -czf fsd50k_selected_clips.tar.gz -C download/fsd50k .
+
+      - name: Upload short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsd50k-selected-clips
+          path: |
+            fsd50k_selected_clips.tar.gz
+            data/open_datasets/instrument_external/fsd50k_target_manifest.csv
+            data/open_datasets/instrument_external/target_subset_summary.json
+          retention-days: ${{ inputs.retention_days }}

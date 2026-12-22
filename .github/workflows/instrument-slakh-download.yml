@@ -1,0 +1,102 @@
+name: Download Slakh2100 test subset
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_tracks:
+        description: "Max test tracks (0 = all 151)"
+        required: false
+        default: "40"
+      track_ids:
+        description: "Optional comma-separated Track IDs; overrides max_tracks"
+        required: false
+        default: ""
+      threads:
+        description: "Per-file download threads"
+        required: false
+        default: "8"
+      host:
+        description: "HuggingFace endpoint (huggingface.co or aifasthub.com)"
+        required: false
+        default: "https://huggingface.co"
+      retention_days:
+        description: "Artifact retention days"
+        required: false
+        default: "7"
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build Slakh download tasks from HF tree
+        env:
+          HF_HOST: ${{ inputs.host }}
+          MAX_TRACKS: ${{ inputs.max_tracks }}
+          TRACK_IDS: ${{ inputs.track_ids }}
+        run: |
+          python - <<'PY'
+          import csv
+          import json
+          import os
+          import urllib.request
+
+          host = os.environ.get("HF_HOST", "https://huggingface.co").rstrip("/")
+          max_tracks = int(os.environ.get("MAX_TRACKS", "40") or "0")
+          requested = {item.strip() for item in os.environ.get("TRACK_IDS", "").split(",") if item.strip()}
+          repo = "DreamyWanderer/Slakh2100-FLAC-Redux-Reduced"
+          tree_url = "%s/api/datasets/%s/tree/main/data/test" % (host, repo)
+          with urllib.request.urlopen(urllib.request.Request(
+                  tree_url, headers={"User-Agent": "music-mood-analysis-ci"}), timeout=60) as response:
+              items = json.load(response)
+          tracks = sorted(
+              item["path"].split("/")[-1]
+              for item in items
+              if item.get("type") == "directory" and item["path"].split("/")[-1].startswith("Track"))
+          if requested:
+              tracks = [track for track in tracks if track in requested]
+          elif max_tracks > 0:
+              tracks = tracks[:max_tracks]
+          rows = []
+          for track in tracks:
+              base = "%s/datasets/%s/resolve/main/data/test/%s" % (host, repo, track)
+              rows.append({"url": base + "/mix.flac",
+                           "path": "test/%s/mix.flac" % track})
+              rows.append({"url": base + "/all_src.mid",
+                           "path": "test/%s/midi/all_src.mid" % track})
+          with open("slakh_download_tasks.csv", "w", encoding="utf-8", newline="") as handle:
+              writer = csv.DictWriter(handle, fieldnames=["url", "path"])
+              writer.writeheader()
+              writer.writerows(rows)
+          print("tracks=%d files=%d" % (len(tracks), len(rows)))
+          PY
+
+      - name: Download selected Slakh mix and MIDI
+        run: |
+          python lib/tools/dev/instrument_external_download.py \
+            --manifest slakh_download_tasks.csv \
+            --out-dir download/slakh2100 \
+            --threads "${{ inputs.threads }}" \
+            --chunk-size 1048576 \
+            --file-workers 4
+
+      - name: Package selected Slakh files
+        run: |
+          tar -czf slakh_selected_mix_midi.tar.gz -C download/slakh2100 .
+
+      - name: Upload short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: slakh2100-selected-mix-midi
+          path: |
+            slakh_selected_mix_midi.tar.gz
+            slakh_download_tasks.csv
+          retention-days: ${{ inputs.retention_days }}

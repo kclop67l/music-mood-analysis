@@ -1,0 +1,2140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>分段草稿编辑器</title>
+<style>
+  :root {
+    --bg: #10141c; --panel: #171d28; --line: #2a3444; --text: #e7edf6; --muted: #93a0b4;
+    --accent: #4d8dff; --accent-2: #24c39b; --warn: #ffb020; --danger: #ff5d5d;
+    --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: radial-gradient(1200px 600px at 20% -10%, #1b2536, var(--bg)) fixed;
+    color: var(--text);
+    font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+  }
+  header { flex: 0 0 auto; }
+  /* 导出面板：浮层 */
+  section.output {
+    position: fixed; left: 18px; right: 18px; bottom: 12px; z-index: 20;
+    max-height: 45vh; overflow-y: auto;
+  }
+  section.output .panel { box-shadow: 0 20px 50px rgba(0, 0, 0, .55); }
+  header {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;
+    padding: 8px 18px; border-bottom: 1px solid var(--line); background: rgba(16, 20, 28, .85);
+    position: sticky; top: 0; z-index: 5; backdrop-filter: blur(8px);
+  }
+  h1 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: .02em; }
+  h1 small { color: var(--muted); font-weight: 400; margin-left: 8px; font-size: 12px; }
+  .filebar { display: flex; flex-wrap: wrap; gap: 8px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--text);
+    cursor: pointer; font: inherit; user-select: none;
+  }
+  .btn:hover { border-color: #3b4a60; background: #1c2432; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #3d7df0; }
+  .btn.ghost { background: transparent; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  /* 两栏布局：左侧播放器与列表，右侧表单 */
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 330px;
+    grid-template-rows: minmax(200px, 3fr) minmax(120px, 2fr);
+    gap: 14px; padding: 12px 18px 14px; min-height: 0; flex: 1 1 auto;
+  }
+  @media (max-width: 900px) {
+    body { height: auto; min-height: 100vh; overflow: auto; }
+    main { grid-template-columns: 1fr; grid-template-rows: minmax(260px, auto) minmax(180px, 40vh) auto; flex: 0 0 auto; }
+    .player { grid-column: 1; grid-row: 1; }
+    .list { grid-column: 1; grid-row: 2; }
+    aside.editor { grid-column: 1; grid-row: 3; max-height: none; }
+  }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .player { grid-column: 1; grid-row: 1; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
+  .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  #play-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
+    background: var(--accent); color: #fff; font-size: 18px; cursor: pointer; line-height: 1;
+  }
+  .time { display: inline-flex; align-items: baseline; gap: 4px; font-variant-numeric: tabular-nums; font-size: 15px; }
+  .time .total { color: var(--muted); }
+  .time input.time-input {
+    width: 94px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px;
+    background: transparent; color: var(--text); font: inherit; font-variant-numeric: tabular-nums;
+    line-height: 1.3; text-align: left;
+  }
+  .time input.time-input:hover { border-color: var(--line); background: #0f1520; }
+  .time input.time-input:focus {
+    outline: none; border-color: var(--accent); background: #0f1520;
+    box-shadow: 0 0 0 3px rgba(77, 141, 255, .18);
+  }
+  .muted { color: var(--muted); }
+  .zoom { display: inline-flex; align-items: center; gap: 6px; }
+  .zoom .mini { padding: 3px 8px; }
+  .zoom #zoom-label { font-variant-numeric: tabular-nums; min-width: 74px; text-align: center; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 12px; color: var(--muted); }
+  .chk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+  .chk input { accent-color: var(--accent); margin: 0; cursor: pointer; }
+  .chk.off { opacity: .45; cursor: not-allowed; }
+  .chk.off input { cursor: not-allowed; }
+  .spacer { flex: 1; }
+  .timeline { position: relative; border-radius: 10px; overflow: hidden; background: #0c1119; border: 1px solid var(--line); flex: 1 1 auto; min-height: 100px; }
+  #wave { display: block; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  .hint-line { color: var(--muted); font-size: 12px; margin: -4px 2px 0; }
+  .status { display: flex; flex-wrap: nowrap; gap: 14px; align-items: center; font-size: 13px; overflow: hidden; min-width: 0; }
+  .status .pill { flex: 0 0 auto; }
+  .status #stat-file { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status .pill { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .status .pill.ok { color: var(--accent-2); border-color: rgba(36, 195, 155, .45); }
+  .status .pill.warn { color: var(--warn); border-color: rgba(255, 176, 32, .45); }
+  .status .pill.bad { color: var(--danger); border-color: rgba(255, 93, 93, .45); }
+  aside.editor { grid-column: 2; grid-row: 1 / span 2; padding: 14px; display: flex; flex-direction: column; gap: 10px; align-content: start; max-height: 100%; overflow-y: auto; min-height: 0; }
+  aside.editor h2 { margin: 0 0 2px; font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: .04em; }
+  .field { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 8px; }
+  .field label { color: var(--muted); font-size: 13px; }
+  .field .row-btns { flex-wrap: nowrap; }
+  .field .row-btns input { flex: 1; min-width: 0; }
+  input[type="text"], input[type="number"] {
+    width: 100%; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line);
+    background: #0f1520; color: var(--text); font: inherit;
+  }
+  input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(77, 141, 255, .18); }
+  .row-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+  td .row-btns { flex-wrap: nowrap; justify-content: flex-end; }
+  .mini { padding: 4px 8px; font-size: 12px; border-radius: 7px; }
+  .form-error { min-height: 18px; color: var(--danger); font-size: 12px; }
+  /* 敲击测速：右侧面板底部 */
+  .tap-tool { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .tap-tool h2 { margin: 0; }
+  .tap-pad {
+    width: 100%; padding: 14px 10px; border-radius: 10px; border: 1px solid rgba(77, 141, 255, .6);
+    background: rgba(77, 141, 255, .14); color: var(--text); font: inherit; font-weight: 600;
+    cursor: pointer; user-select: none; touch-action: manipulation;
+    transition: background .08s ease, transform .08s ease;
+  }
+  .tap-pad:hover { background: rgba(77, 141, 255, .24); }
+  .tap-pad:active, .tap-pad.hit { background: var(--accent); color: #fff; transform: scale(.985); }
+  .tap-readout { display: flex; align-items: baseline; gap: 8px; min-height: 34px; }
+  .tap-readout strong { font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--accent-2); min-width: 76px; }
+  .tap-unit { color: var(--muted); font-size: 12px; }
+  .tap-meta { margin-left: auto; color: var(--muted); font-size: 12px; text-align: right; }
+  /* 列表独立滚动 */
+  .list { grid-column: 1; grid-row: 2; padding: 0; min-height: 0; overflow-y: auto; }
+  .list .panel { padding: 8px 14px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .03em; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #1b2431; }
+  tbody tr.sel { background: rgba(77, 141, 255, .16); }
+  tbody tr:focus { outline: 1px solid var(--accent); outline-offset: -1px; }
+  td.num, th.num { text-align: right; }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 7px; }
+  .empty { color: var(--muted); padding: 18px 8px; }
+  .output { padding: 0 20px 24px; }
+  .output pre {
+    margin: 0; padding: 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: #0c1119; color: #cfe1ff; overflow: auto; max-height: 320px; white-space: pre;
+  }
+  .hidden { display: none; }
+  .kbd { padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line); background: #0f1520; font-size: 12px; }
+  body.dropping::after {
+    content: '松手载入：音频文件 或 分段草稿（.txt）';
+    position: fixed; inset: 0; z-index: 50;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 14, 22, .72); color: var(--text);
+    font-size: 20px; letter-spacing: .04em;
+    border: 3px dashed var(--accent); pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>分段草稿编辑器</h1>
+  <div class="filebar">
+    <label class="btn">打开音频<input id="audio-input" type="file" accept="audio/*" hidden></label>
+    <label class="btn">打开草稿<input id="draft-input" type="file" accept=".txt,.sections,text/plain" hidden></label>
+    <button id="new-btn" class="btn">新建空白草稿</button>
+    <button id="undo-btn" class="btn" title="撤销（Ctrl+Z）" disabled>↶ 撤销</button>
+    <button id="redo-btn" class="btn" title="重做（Ctrl+Y / Ctrl+Shift+Z）" disabled>↷ 重做</button>
+    <button id="export-btn" class="btn primary">导出草稿</button>
+    <button id="copy-btn" class="btn ghost">复制文本</button>
+  </div>
+</header>
+
+<main>
+  <section class="panel player">
+    <div class="transport">
+      <button id="play-btn" title="播放 / 暂停（空格）">▶</button>
+      <span class="time"><input id="time-current" class="time-input" type="text" value="0:00.00" size="8" autocomplete="off" spellcheck="false" aria-label="当前播放时间（可编辑，回车跳转）" title="当前时间可编辑：输入 12.5 / 0:12.5 / 1:02:03 后按回车或失焦跳转"> <span class="total">/ <span id="time-total">0:00.00</span></span></span>
+      <span id="audio-name" class="muted">未加载音频</span>
+      <span class="spacer"></span>
+      <span class="zoom">
+        <button class="btn mini" id="zoom-out" title="缩小（滚轮）">−</button>
+        <span id="zoom-label" class="muted">全曲</span>
+        <button class="btn mini" id="zoom-in" title="放大（滚轮）">＋</button>
+        <button class="btn mini" id="zoom-fit" title="回到整曲视野">复位</button>
+      </span>
+      <label class="muted">音量 <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" style="vertical-align:middle"></label>
+    </div>
+    <div class="toolbar">
+      <label class="chk"><input type="checkbox" id="opt-grid"> 时间网格</label>
+      <label class="chk off" id="chk-snap-grid"><input type="checkbox" id="opt-snap-grid" disabled> 吸附网格</label>
+      <label class="chk"><input type="checkbox" id="opt-snap-edge"> 吸附段落边界</label>
+    <label class="chk"><input type="checkbox" id="opt-snap-playhead"> 吸附到播放指针</label>
+      <span id="grid-readout">网格关闭</span>
+      <span class="muted">Alt 拖动</span>
+    </div>
+    <div class="timeline" id="timeline">
+      <canvas id="wave" aria-label="时间轴：拖选区间打标签"></canvas>
+    </div>
+    <div class="hint-line" id="hint">滚轮缩放 · Shift 平移 · Alt 拖动 · 拖入文件</div>
+    <div class="status">
+      <span class="pill" id="stat-count">0 段</span>
+      <span class="pill" id="stat-cover">覆盖 0.00 秒</span>
+      <span class="pill" id="stat-overlap">无重叠</span>
+      <span class="pill" id="stat-gap">无空隙</span>
+      <span class="pill hidden" id="stat-fit"></span>
+      <span class="muted" id="stat-file"></span>
+    </div>
+  </section>
+
+  <section class="list">
+    <div class="panel">
+      <table>
+        <thead>
+          <tr>
+            <th class="num" style="width:46px">#</th>
+            <th>名称</th>
+            <th class="num" style="width:120px">区间</th>
+            <th class="num" style="width:78px">时长</th>
+            <th class="num" style="width:70px">bpm</th>
+            <th style="width:90px">key</th>
+            <th style="width:150px"></th>
+          </tr>
+        </thead>
+        <tbody id="rows"><tr><td colspan="7" class="empty">暂无段落</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="panel editor">
+    <h2 id="form-title">新建段落</h2>
+    <div class="field"><label for="f-title">名称</label><input id="f-title" type="text" placeholder="主歌 A" autocomplete="off"></div>
+    <div class="field"><label for="f-start">起点</label>
+      <div class="row-btns">
+        <input id="f-start" type="text" placeholder="0:08.50" autocomplete="off">
+        <button class="btn mini" id="use-current-start" title="取当前播放位置">取当前</button>
+      </div>
+    </div>
+    <div class="field"><label for="f-end">终点</label>
+      <div class="row-btns">
+        <input id="f-end" type="text" placeholder="0:25.50" autocomplete="off">
+        <button class="btn mini" id="use-current-end" title="取当前播放位置">取当前</button>
+      </div>
+    </div>
+    <div class="field"><label for="f-bpm">bpm</label><input id="f-bpm" type="text" placeholder="20~400" autocomplete="off"></div>
+    <div class="field"><label for="f-key">key</label><input id="f-key" type="text" placeholder="Gm / C / Db 大调" autocomplete="off"></div>
+    <div class="form-error" id="form-error"></div>
+    <div class="row-btns">
+      <button class="btn primary" id="add-btn">添加</button>
+      <button class="btn" id="update-btn">更新选中</button>
+      <button class="btn" id="delete-btn">删除选中</button>
+      <button class="btn ghost" id="clear-selection-btn">取消选择</button>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:4px">
+      <span class="kbd">空格</span> 播放/暂停 · <span class="kbd">T</span> 敲击测 BPM · <span class="kbd">Delete</span> 删除选中段 · 时间可写 <code>12.5</code> / <code>0:12.5</code> / <code>1:02:03</code>
+    </div>
+    <div class="tap-tool" id="tap-tool">
+      <h2>BPM 敲击分析</h2>
+      <button class="tap-pad" id="tap-pad" type="button" title="跟着节拍每拍点一下，或按 T 键敲击">点击这里，或按 <span class="kbd">T</span> 跟着节拍敲击</button>
+      <div class="tap-readout">
+        <strong id="tap-bpm">—</strong><span class="tap-unit">BPM</span>
+        <span class="tap-meta" id="tap-meta">跟着节拍连续敲击 4 次以上</span>
+      </div>
+      <div class="row-btns">
+        <button class="btn mini" id="tap-reset" type="button">重置</button>
+        <button class="btn mini" id="tap-to-form" type="button" title="把算出的 BPM 填入上方 bpm 输入框">填入 bpm</button>
+        <button class="btn mini" id="tap-to-selected" type="button" title="把算出的 BPM 写入当前选中的段落">写入选中段</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<section class="output hidden" id="output">
+  <div class="panel" style="padding:12px">
+    <div class="row-btns" style="margin-bottom:10px">
+      <button class="btn primary" id="download-btn">下载 .sections.txt</button>
+      <button class="btn" id="close-output">收起</button>
+    </div>
+    <pre id="preview"></pre>
+  </div>
+</section>
+
+<audio id="audio" hidden></audio>
+
+<script id="core">
+/* 纯逻辑：不碰 DOM，能被 tools/sections_editor_smoke.js 直接取出在 Node 里跑。
+   口径与 Python 侧保持一致：时间写 `分:秒.百分秒`（tools/auto_sections.py 的 _clock），
+   调性写法与 `mood.audio_features.validate_key` 相同（根音 + 可选大小调后缀）。 */
+(function (root) {
+  'use strict';
+
+  var MIN_BPM = 20, MAX_BPM = 400;
+  var LETTERS = 'ABCDEFG';
+  var EPSILON = 0.005;
+  var KEY_HINT = '调性写法应为 根音 + 可选的大/小调后缀，例如 C、Am、F#m、Bb、Db 大调';
+  var PARAM_SPLIT = /[,，]|\s+(?=(?:bpm|key)\s*=)/i;
+  var RANGE_SPLIT = /\s*[-\u2013\u2014~]\s*/;
+
+  function pad(value, width) {
+    var text = String(value);
+    while (text.length < width) { text = '0' + text; }
+    return text;
+  }
+
+  function parseClock(text) {
+    var raw = String(text === undefined || text === null ? '' : text).trim();
+    if (!raw) { throw new Error('时间为空'); }
+    if (raw.indexOf(':') < 0) {
+      var seconds = Number(raw);
+      if (!isFinite(seconds)) { throw new Error('无法解析时间：' + raw); }
+      if (seconds < 0) { throw new Error('时间不能为负数：' + raw); }
+      return seconds;
+    }
+    var parts = raw.split(':');
+    var hours = 0, minutesText, secondsText;
+    if (parts.length === 2) {
+      minutesText = parts[0]; secondsText = parts[1];
+    } else if (parts.length === 3) {
+      hours = Number(parts[0]); minutesText = parts[1]; secondsText = parts[2];
+    } else {
+      throw new Error('时间格式应为 分:秒 或 时:分:秒：' + raw);
+    }
+    var minutes = Number(minutesText), secondsPart = Number(secondsText);
+    if (!isFinite(hours) || hours < 0) { throw new Error('无法解析小时：' + raw); }
+    if (!isFinite(minutes) || minutes < 0 || minutes >= 60) { throw new Error('分钟应在 0~59：' + raw); }
+    if (!isFinite(secondsPart) || secondsPart < 0 || secondsPart >= 60) { throw new Error('秒应在 0~59：' + raw); }
+    return hours * 3600 + minutes * 60 + secondsPart;
+  }
+
+  function formatClock(seconds) {
+    var hundredths = Math.round(Math.max(0, Number(seconds) || 0) * 100);
+    var hours = Math.floor(hundredths / 360000);
+    var rest = hundredths % 360000;
+    var minutes = Math.floor(rest / 6000);
+    rest = rest % 6000;
+    var whole = Math.floor(rest / 100);
+    var frac = rest % 100;
+    if (hours) { return hours + ':' + pad(minutes, 2) + ':' + pad(whole, 2) + '.' + pad(frac, 2); }
+    return minutes + ':' + pad(whole, 2) + '.' + pad(frac, 2);
+  }
+
+  function validateBpm(value) {
+    if (value === undefined || value === null || String(value).trim() === '') { return null; }
+    var bpm = Number(String(value).trim());
+    if (!isFinite(bpm)) { throw new Error('bpm 必须是数字（收到 ' + value + '）'); }
+    if (!(bpm > 0)) { throw new Error('bpm 必须是正数（收到 ' + value + '）'); }
+    if (bpm < MIN_BPM || bpm > MAX_BPM) {
+      throw new Error('bpm 需要在 ' + MIN_BPM + '~' + MAX_BPM + ' 之间（收到 ' + value + '）');
+    }
+    return bpm;
+  }
+
+  function parseKey(value) {
+    if (value === undefined || value === null || String(value).trim() === '') { return null; }
+    var text = String(value).trim().replace(/♯/g, '#').replace(/♭/g, 'b');
+    if (!text) { throw new Error('调性不能为空'); }
+    var letter = text.charAt(0).toUpperCase();
+    if (LETTERS.indexOf(letter) < 0) { throw new Error(KEY_HINT + '（收到 ' + value + '）'); }
+    var rest = text.slice(1);
+    var root = letter;
+    var head = rest.charAt(0);
+    if (head === '#' || head === 'b') { root += head; rest = rest.slice(1); }
+    var suffix = rest.trim().toLowerCase();
+    var majors = ['', 'maj', 'major', '大调', '大'];
+    var minors = ['m', 'min', 'minor', '小调', '小'];
+    if (majors.indexOf(suffix) >= 0) { return { root: root, mode: 'major' }; }
+    if (minors.indexOf(suffix) >= 0) { return { root: root, mode: 'minor' }; }
+    throw new Error(KEY_HINT + '（收到 ' + value + '）');
+  }
+
+  function keyLabel(key) {
+    if (!key) { return ''; }
+    return key.root + (key.mode === 'minor' ? ' 小调' : ' 大调');
+  }
+
+  function defaultTitle(index) { return '段 ' + (index + 1); }
+
+  function makeSection(input) {
+    var start = Number(input.start), end = Number(input.end);
+    if (!isFinite(start) || !isFinite(end)) { throw new Error('区间不是数字'); }
+    if (end - start <= 0) { throw new Error('起点必须早于终点'); }
+    var bpm = validateBpm(input.bpm);
+    var key = parseKey(input.key);
+    return {
+      title: String(input.title === undefined || input.title === null ? '' : input.title).trim(),
+      start: round(start), end: round(end), bpm: bpm,
+      key: key, keyRaw: key ? String(input.key).trim() : ''
+    };
+  }
+
+  function round(value) { return Math.round(value * 100) / 100; }
+
+  function parseDraft(text) {
+    var source = String(text === undefined || text === null ? '' : text).replace(/^\ufeff/, '');
+    var lines = source.split(/\r?\n/);
+    var sections = [];
+    var warnings = [];
+    for (var i = 0; i < lines.length; i += 1) {
+      var raw = lines[i].trim();
+      if (!raw || raw.charAt(0) === '#') { continue; }
+      var number = i + 1;
+      var eq = raw.indexOf('=');
+      if (eq < 0) { throw new Error('第 ' + number + ' 行缺少 "="：' + raw); }
+      var title = raw.slice(0, eq).trim();
+      if (!title) { throw new Error('第 ' + number + ' 行的名称为空'); }
+      var pieces = raw.slice(eq + 1).split(PARAM_SPLIT);
+      var bounds = pieces[0].split(RANGE_SPLIT);
+      if (bounds.length !== 2 || !bounds[0] || !bounds[1]) {
+        throw new Error('第 ' + number + ' 行的区间格式应为 起始-结束：' + pieces[0]);
+      }
+      var start = parseClock(bounds[0]);
+      var end = parseClock(bounds[1]);
+      if (start >= end) { throw new Error('第 ' + number + ' 行的起点必须早于终点'); }
+      var bpm = null, key = null, keyRaw = '';
+      for (var p = 1; p < pieces.length; p += 1) {
+        var piece = pieces[p].trim();
+        if (!piece) { continue; }
+        var pair = piece.split('=');
+        if (pair.length < 2) { throw new Error('第 ' + number + ' 行的参数缺少 "="：' + piece); }
+        var name = pair[0].trim().toLowerCase();
+        var value = pair.slice(1).join('=').trim();
+        if (name === 'bpm') {
+          bpm = validateBpm(value);
+        } else if (name === 'key') {
+          key = parseKey(value);
+          keyRaw = value;
+        } else {
+          throw new Error('第 ' + number + ' 行有不认识的参数 "' + name + '"（只支持 bpm / key）');
+        }
+      }
+      sections.push({
+        title: title, start: round(start), end: round(end),
+        bpm: bpm, key: key, keyRaw: keyRaw
+      });
+    }
+    var overlaps = findOverlaps(sections);
+    if (overlaps.length) {
+      warnings.push('有 ' + overlaps.length + ' 处重叠：' + overlaps[0].left + ' 与 ' + overlaps[0].right);
+    }
+    return { sections: sortSections(sections), warnings: warnings };
+  }
+
+  function sortSections(sections) {
+    return sections.slice().sort(function (left, right) {
+      return left.start - right.start || left.end - right.end;
+    });
+  }
+
+  function findOverlaps(sections) {
+    var ordered = sortSections(sections);
+    var out = [];
+    for (var i = 1; i < ordered.length; i += 1) {
+      var previous = ordered[i - 1], current = ordered[i];
+      if (current.start < previous.end - EPSILON) {
+        out.push({ left: previous.title, right: current.title, seconds: round(previous.end - current.start) });
+      }
+    }
+    return out;
+  }
+
+  function findGaps(sections) {
+    var ordered = sortSections(sections);
+    var out = [];
+    for (var i = 1; i < ordered.length; i += 1) {
+      var previous = ordered[i - 1], current = ordered[i];
+      if (current.start > previous.end + EPSILON) {
+        out.push({ start: previous.end, end: current.start, seconds: round(current.start - previous.end) });
+      }
+    }
+    return out;
+  }
+
+  // 全段的最后一个时间点。注意不能拿"起点最靠后的那段"的终点代替：
+  // 段落允许重叠/嵌套时，那个终点可能早于别段的终点。
+  function maxEnd(sections) {
+    var max = 0;
+    for (var i = 0; i < sections.length; i += 1) {
+      if (sections[i].end > max) { max = sections[i].end; }
+    }
+    return max;
+  }
+
+  function coveredSeconds(sections) {
+    var ordered = sortSections(sections);
+    var total = 0, cursor = null;
+    for (var i = 0; i < ordered.length; i += 1) {
+      var item = ordered[i];
+      if (cursor === null || item.start > cursor) {
+        total += item.end - item.start;
+        cursor = item.end;
+      } else if (item.end > cursor) {
+        total += item.end - cursor;
+        cursor = item.end;
+      }
+    }
+    return round(total);
+  }
+
+  function formatBpm(value) {
+    return String(Math.round(value * 1000) / 1000);
+  }
+
+  // ---- 敲击测速：taps 是单调递增的秒数，返回 {bpm, count, intervals} ----
+  var TAP_MIN_INTERVAL = 0.15;   // 400 BPM
+  var TAP_MAX_INTERVAL = 3.0;    // 20 BPM
+  var TAP_MAX_TAPS = 12;
+
+  function tapBpm(times) {
+    var taps = [];
+    if (Array.isArray(times)) {
+      for (var i = 0; i < times.length; i += 1) {
+        var value = Number(times[i]);
+        if (isFinite(value)) { taps.push(value); }
+      }
+    }
+    if (taps.length > TAP_MAX_TAPS) { taps = taps.slice(-TAP_MAX_TAPS); }
+    if (taps.length < 2) { return { bpm: null, count: taps.length, intervals: 0 }; }
+    var intervals = [];
+    for (var j = 1; j < taps.length; j += 1) {
+      var delta = taps[j] - taps[j - 1];
+      if (delta >= TAP_MIN_INTERVAL && delta <= TAP_MAX_INTERVAL) { intervals.push(delta); }
+    }
+    intervals = intervals.slice(-8);
+    if (!intervals.length) { return { bpm: null, count: taps.length, intervals: 0 }; }
+    var sorted = intervals.slice().sort(function (a, b) { return a - b; });
+    var mid = Math.floor(sorted.length / 2);
+    var median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+    // 只保留离中位 20% 以内的间隔再平均：抗一次误敲，又比单一中位平滑
+    var near = intervals.filter(function (item) { return Math.abs(item - median) <= median * 0.2; });
+    if (!near.length) { near = intervals; }
+    var mean = near.reduce(function (total, item) { return total + item; }, 0) / near.length;
+    var bpm = 60 / mean;
+    if (!isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) {
+      return { bpm: null, count: taps.length, intervals: near.length };
+    }
+    return { bpm: Math.round(bpm * 10) / 10, count: taps.length, intervals: near.length };
+  }
+
+  // ---- 视野（缩放/平移）：view 是 [start, end] 的窗口，span 是全曲长度 ----
+  var MIN_VIEW_SECONDS = 0.5;
+
+  function clampWindow(view, span) {
+    var total = Math.max(0, span);
+    var width = Math.min(Math.max(view.end - view.start, Math.min(MIN_VIEW_SECONDS, total)), total);
+    if (!total) { return { start: 0, end: 0 }; }
+    var start = Math.min(Math.max(view.start, 0), total - width);
+    start = Math.max(0, start);
+    return { start: Math.round(start * 1000) / 1000, end: Math.round((start + width) * 1000) / 1000 };
+  }
+
+  function zoomWindow(view, anchorSeconds, factor, span) {
+    var width = Math.max(0.0001, view.end - view.start);
+    var next = Math.min(span, Math.max(Math.min(MIN_VIEW_SECONDS, span), width / factor));
+    var ratio = (anchorSeconds - view.start) / width;
+    ratio = Math.min(1, Math.max(0, ratio));
+    var start = anchorSeconds - ratio * next;
+    return clampWindow({ start: start, end: start + next }, span);
+  }
+
+  function panWindow(view, deltaSeconds, span) {
+    return clampWindow({ start: view.start + deltaSeconds, end: view.end + deltaSeconds }, span);
+  }
+
+  // ---- 时间网格与吸附 ----
+  var GRID_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
+
+  function niceStep(span, divisions) {
+    var target = Math.max(1e-6, span / Math.max(1, divisions || 24));
+    for (var i = 0; i < GRID_STEPS.length; i += 1) {
+      if (GRID_STEPS[i] >= target) { return GRID_STEPS[i]; }
+    }
+    return GRID_STEPS[GRID_STEPS.length - 1];
+  }
+
+  // 单点吸附：网格与段落边界都是"磁吸"——超出 threshold 就不吸，
+  // 所以可以在两条网格线之间自由落点，只有靠近线的时候才被拽过去。
+  function snapTime(time, context) {
+    var ctx = context || {};
+    var best = time, bestDist = null;
+    var threshold = ctx.threshold === undefined ? 0 : ctx.threshold;
+    if (ctx.gridStep > 0) {
+      var grid = Math.round(time / ctx.gridStep) * ctx.gridStep;
+      var gridDist = Math.abs(grid - time);
+      if (gridDist <= threshold) { best = grid; bestDist = gridDist; }
+    }
+    var edges = ctx.edges || [];
+    for (var i = 0; i < edges.length; i += 1) {
+      var dist = Math.abs(edges[i] - time);
+      if (dist <= threshold && (bestDist === null || dist < bestDist - 1e-9)) {
+        best = edges[i];
+        bestDist = dist;
+      }
+    }
+    return Math.round(best * 1000) / 1000;
+  }
+
+  // 移动整段：在"起 / 止两条边界"里挑需要最小调整的那个去吸附，段长保持不变
+  function snapMove(start, end, context) {
+    var ctx = context || {};
+    var shift = 0, bestDist = null;
+    var threshold = ctx.threshold === undefined ? 0 : ctx.threshold;
+    function consider(value) {
+      var dist = Math.abs(value);
+      if (dist <= threshold && (bestDist === null || dist < bestDist - 1e-9)) {
+        shift = value;
+        bestDist = dist;
+      }
+    }
+    if (ctx.gridStep > 0) {
+      consider(Math.round(start / ctx.gridStep) * ctx.gridStep - start);
+      consider(Math.round(end / ctx.gridStep) * ctx.gridStep - end);
+    }
+    var edges = ctx.edges || [];
+    for (var i = 0; i < edges.length; i += 1) {
+      var toStart = edges[i] - start;
+      var toEnd = edges[i] - end;
+      if (Math.abs(toStart) <= threshold) { consider(toStart); }
+      if (Math.abs(toEnd) <= threshold) { consider(toEnd); }
+    }
+    return {
+      start: Math.round((start + shift) * 1000) / 1000,
+      end: Math.round((end + shift) * 1000) / 1000
+    };
+  }
+
+  function draftText(sections, options) {
+    var opts = options || {};
+    var ordered = sortSections(sections);
+    var lines = [];
+    lines.push('# 分段草稿 · sections_editor.html');
+    var origin = opts.source ? String(opts.source) : '未指定音频';
+    var length = opts.duration ? ' · 时长 ' + (Math.round(opts.duration * 100) / 100) + ' 秒' : '';
+    lines.push('# 来源：' + origin + length + ' · ' + ordered.length + ' 段');
+    lines.push('# 直接交给 main.py --struct：python main.py "歌.mp3" --struct "本文件.txt"');
+    lines.push('');
+    for (var i = 0; i < ordered.length; i += 1) {
+      var item = ordered[i];
+      var line = item.title + '=' + formatClock(item.start) + '-' + formatClock(item.end);
+      if (item.bpm !== null && item.bpm !== undefined) { line += ', bpm=' + formatBpm(item.bpm); }
+      if (item.keyRaw) { line += ', key=' + item.keyRaw; }
+      lines.push(line);
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  function mergeWithNext(sections, index) {
+    var ordered = sortSections(sections);
+    if (index < 0 || index >= ordered.length - 1) { throw new Error('没有下一段可以合并'); }
+    var current = ordered[index], next = ordered[index + 1];
+    current.end = next.end;
+    ordered.splice(index + 1, 1);
+    return ordered;
+  }
+
+  root.SectionsCore = {
+    MIN_BPM: MIN_BPM,
+    MAX_BPM: MAX_BPM,
+    EPSILON: EPSILON,
+    parseClock: parseClock,
+    formatClock: formatClock,
+    validateBpm: validateBpm,
+    parseKey: parseKey,
+    keyLabel: keyLabel,
+    defaultTitle: defaultTitle,
+    makeSection: makeSection,
+    parseDraft: parseDraft,
+    sortSections: sortSections,
+    findOverlaps: findOverlaps,
+    findGaps: findGaps,
+    maxEnd: maxEnd,
+    coveredSeconds: coveredSeconds,
+    formatBpm: formatBpm,
+    tapBpm: tapBpm,
+    MIN_VIEW_SECONDS: MIN_VIEW_SECONDS,
+    clampWindow: clampWindow,
+    zoomWindow: zoomWindow,
+    panWindow: panWindow,
+    GRID_STEPS: GRID_STEPS,
+    niceStep: niceStep,
+    snapTime: snapTime,
+    snapMove: snapMove,
+    draftText: draftText,
+    mergeWithNext: mergeWithNext
+  };
+}(typeof globalThis !== 'undefined' ? globalThis : this));
+</script>
+
+<script id="ui">
+(function () {
+  'use strict';
+
+  var Core = window.SectionsCore;
+  var COLORS = ['#4d8dff', '#24c39b', '#ffb020', '#c86bff', '#ff7a59', '#3fc9e8', '#e05d8f', '#8ad04a'];
+  var HINT_IDLE = '滚轮缩放 · Shift 平移 · Alt 拖整段 · 拖边缘改长度 · 拖入音频或草稿';
+
+  var state = {
+    audioUrl: null, audioName: '', duration: 0,
+    peaks: null, peaksLoading: false,
+    sections: [], selected: -1,
+    selection: null, dragFrom: null, dragTo: null,
+    view: null, panFrom: null, panViewFrom: null,
+    moveTarget: null, moveFrom: null, moveOrigin: null, moveSpan: 0,
+    selMove: null, selResize: null, edgeResize: null,
+    dragView: null, resizeMinStart: 0, resizeMaxEnd: 0,
+    draftPath: ''
+  };
+
+  var audio = document.getElementById('audio');
+  var canvas = document.getElementById('wave');
+  var ctx2d = canvas.getContext('2d');
+  var rowsBody = document.getElementById('rows');
+  var formError = document.getElementById('form-error');
+  var fields = {
+    title: document.getElementById('f-title'),
+    start: document.getElementById('f-start'),
+    end: document.getElementById('f-end'),
+    bpm: document.getElementById('f-bpm'),
+    key: document.getElementById('f-key')
+  };
+  var tapTimes = [];
+  var tapResult = { bpm: null, count: 0, intervals: 0 };
+  var tapPulseTimer = null;
+  var skipTimeBlurCommit = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  function setError(message) { formError.textContent = message || ''; }
+
+  function colorOf(index) { return COLORS[index % COLORS.length]; }
+
+  function orderedSections() { return Core.sortSections(state.sections); }
+
+  function selectedSection() {
+    var ordered = orderedSections();
+    return state.selected >= 0 && state.selected < ordered.length ? ordered[state.selected] : null;
+  }
+
+  // 全曲长度 = max(音频时长, 最后一个段的终点)；草稿比音频长时也按草稿画，
+  // 否则超出的段落会被挤到右边缘，看起来像"没画出来"。
+  function fullSpan() {
+    return Math.max(state.duration || 0, Core.maxEnd(state.sections), 0.01);
+  }
+
+  // 当前视野；没缩放过就是全曲。拖动改长度期间用冻结的 dragView，
+  // 否则把最后一段往右拉时时间轴会跟着变长、鼠标下的时间一直在跑。
+  function viewWindow() {
+    if (state.dragView) { return state.dragView; }
+    var span = fullSpan();
+    if (!state.view) { return { start: 0, end: span }; }
+    return Core.clampWindow(state.view, span);
+  }
+
+  function viewSpan() {
+    var view = viewWindow();
+    return Math.max(0.0001, view.end - view.start);
+  }
+
+  function gridEnabled() { return $('opt-grid').checked; }
+
+  // 吸附上下文：网格（量化）+ 段落边界（磁吸，10px 以内）+ 可选的播放指针（磁吸）
+  function snapContext(exclude) {
+    var edges = [];
+    if ($('opt-snap-edge').checked) {
+      edges.push(0, fullSpan());
+      var ordered = orderedSections();
+      for (var i = 0; i < ordered.length; i += 1) {
+        if (ordered[i] === exclude) { continue; }
+        edges.push(ordered[i].start, ordered[i].end);
+      }
+    }
+    if ($('opt-snap-playhead').checked && state.audioUrl) {
+      var playhead = Number(audio.currentTime);
+      if (isFinite(playhead) && playhead >= 0 && playhead <= fullSpan()) {
+        edges.push(playhead);
+      }
+    }
+    var rect = canvas.getBoundingClientRect();
+    var snapGrid = gridEnabled() && $('opt-snap-grid').checked;
+    return {
+      gridStep: snapGrid ? Core.niceStep(viewSpan(), 40) : 0,
+      edges: edges,
+      threshold: (viewSpan() / Math.max(1, rect.width)) * 10
+    };
+  }
+
+  function formatStep(step) {
+    if (step < 60) { return (Math.round(step * 10) / 10) + ' 秒'; }
+    return (Math.round((step / 60) * 10) / 10) + ' 分钟';
+  }
+
+  // 像素换算成秒：拖动判定（8px 抓边）与吸附阈值都用它，缩放时手感一致
+  function pixelsToSeconds(pixels) {
+    var rect = canvas.getBoundingClientRect();
+    return (viewSpan() / Math.max(1, rect.width)) * pixels;
+  }
+
+  function hitSelectionEdge(time, tolerance) {
+    if (!state.selection) { return null; }
+    if (Math.abs(time - state.selection.start) <= tolerance) { return 'start'; }
+    if (Math.abs(time - state.selection.end) <= tolerance) { return 'end'; }
+    return null;
+  }
+
+  function insideSelection(time) {
+    return Boolean(state.selection) && time > state.selection.start && time < state.selection.end;
+  }
+
+  function hitSectionEdge(time, tolerance) {
+    var ordered = orderedSections();
+    var best = null, bestDist = tolerance;
+    for (var i = 0; i < ordered.length; i += 1) {
+      var toStart = Math.abs(time - ordered[i].start);
+      if (toStart <= bestDist) { best = { section: ordered[i], edge: 'start' }; bestDist = toStart; }
+      var toEnd = Math.abs(time - ordered[i].end);
+      if (toEnd <= bestDist) { best = { section: ordered[i], edge: 'end' }; bestDist = toEnd; }
+    }
+    return best;
+  }
+
+
+  function resizeCanvas() {
+    var rect = canvas.getBoundingClientRect();
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  function xFor(seconds) {
+    var width = canvas.width / (window.devicePixelRatio || 1);
+    var view = viewWindow();
+    return Math.max(0, Math.min(width, ((seconds - view.start) / viewSpan()) * width));
+  }
+
+  function timeAt(clientX) {
+    var rect = canvas.getBoundingClientRect();
+    var ratio = (clientX - rect.left) / Math.max(1, rect.width);
+    var view = viewWindow();
+    return Math.max(0, Math.min(fullSpan(), view.start + ratio * viewSpan()));
+  }
+
+  function draw() {
+    var width = canvas.width / (window.devicePixelRatio || 1);
+    var height = canvas.height / (window.devicePixelRatio || 1);
+    var view = viewWindow();
+    var span = viewSpan();
+    var duration = state.duration || 0;
+    ctx2d.clearRect(0, 0, width, height);
+    ctx2d.fillStyle = '#0c1119';
+    ctx2d.fillRect(0, 0, width, height);
+
+    var mid = height / 2;
+    var waveBottom = height - 18;   // 底下留一条时间刻度带
+
+    // 视野里超出音频的部分：暗底 + 虚线分界
+    var audioEndX = duration ? xFor(duration) : 0;
+    if (duration && audioEndX < width - 0.5) {
+      ctx2d.fillStyle = 'rgba(255, 255, 255, .035)';
+      ctx2d.fillRect(Math.max(0, audioEndX), 0, width - Math.max(0, audioEndX), height);
+      if (audioEndX > 0) {
+        ctx2d.strokeStyle = 'rgba(255, 176, 32, .45)';
+        ctx2d.setLineDash([4, 4]);
+        ctx2d.beginPath();
+        ctx2d.moveTo(audioEndX + 0.5, 0); ctx2d.lineTo(audioEndX + 0.5, height);
+        ctx2d.stroke();
+        ctx2d.setLineDash([]);
+      }
+    }
+
+    // 波形：按像素列聚合 bucket，缩放到哪一段就画哪一段
+    var peaks = state.peaks;
+    if (peaks && peaks.high && duration > 0) {
+      var total = peaks.high.length;
+      var stepTime = duration / total;
+      var half = (waveBottom - 6) * 0.46;
+      ctx2d.fillStyle = 'rgba(120, 160, 220, .55)';
+      for (var px = 0; px < width; px += 1) {
+        var t0 = view.start + (px / width) * span;
+        if (t0 >= duration) { break; }
+        var t1 = view.start + ((px + 1) / width) * span;
+        var b0 = Math.max(0, Math.min(total - 1, Math.floor(t0 / stepTime)));
+        var b1 = Math.max(b0 + 1, Math.min(total, Math.ceil(t1 / stepTime)));
+        var lo = 0, hi = 0;
+        for (var b = b0; b < b1; b += 1) {
+          if (peaks.low[b] < lo) { lo = peaks.low[b]; }
+          if (peaks.high[b] > hi) { hi = peaks.high[b]; }
+        }
+        var top = mid - hi * half;
+        var bottom = mid - lo * half;
+        ctx2d.fillRect(px, top, 1, Math.max(1, bottom - top));
+      }
+    } else if (duration) {
+      ctx2d.strokeStyle = 'rgba(120, 160, 220, .25)';
+      ctx2d.beginPath();
+      ctx2d.moveTo(0, mid);
+      ctx2d.lineTo(Math.min(width, audioEndX), mid);
+      ctx2d.stroke();
+    }
+
+    // 时间网格（开关控制）：画在波形之上、段落半透明色块之下，加粗并提亮
+    if (gridEnabled()) {
+      var gstep = Core.niceStep(span, 40);
+      ctx2d.strokeStyle = 'rgba(255, 255, 255, .16)';
+      ctx2d.lineWidth = 1.5;
+      var gstart = Math.ceil(view.start / gstep) * gstep;
+      ctx2d.beginPath();
+      for (var g = gstart; g <= view.end + 1e-6; g += gstep) {
+        var gx = Math.round(xFor(g)) + 0.5;
+        ctx2d.moveTo(gx, 0);
+        ctx2d.lineTo(gx, waveBottom);
+      }
+      ctx2d.stroke();
+    }
+
+    var ordered = Core.sortSections(state.sections);
+    var current = selectedSection();
+    for (var s = 0; s < ordered.length; s += 1) {
+      var item = ordered[s];
+      var left = xFor(item.start), right = xFor(item.end);
+      if (right < -1 || left > width + 1) { continue; }
+      var drawLeft = Math.max(0, left), drawRight = Math.min(width, right);
+      var selected = item === current;
+      var color = colorOf(s);
+      ctx2d.fillStyle = hexToRgba(color, selected ? 0.34 : 0.18);
+      ctx2d.fillRect(drawLeft, 0, Math.max(1, drawRight - drawLeft), height);
+      ctx2d.strokeStyle = hexToRgba(color, selected ? 0.95 : 0.55);
+      ctx2d.lineWidth = selected ? 2 : 1;
+      ctx2d.beginPath();
+      if (left >= 0) { ctx2d.moveTo(left + 0.5, 0); ctx2d.lineTo(left + 0.5, height); }
+      if (right <= width) { ctx2d.moveTo(right - 0.5, 0); ctx2d.lineTo(right - 0.5, height); }
+      ctx2d.stroke();
+      if (drawRight - drawLeft > 26) {
+        ctx2d.save();
+        ctx2d.beginPath();
+        ctx2d.rect(drawLeft + 2, 0, Math.max(0, drawRight - drawLeft - 4), 22);
+        ctx2d.clip();
+        ctx2d.fillStyle = selected ? '#ffffff' : 'rgba(231, 237, 246, .82)';
+        ctx2d.font = '12px "Segoe UI", "Microsoft YaHei", sans-serif';
+        ctx2d.fillText(item.title, drawLeft + 6, 15);
+        ctx2d.restore();
+      }
+    }
+
+    // 时间刻度：步长随视野自适应
+    var steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
+    var target = span / 8;
+    var tick = steps[steps.length - 1];
+    for (var stepIndex = 0; stepIndex < steps.length; stepIndex += 1) {
+      if (steps[stepIndex] >= target) { tick = steps[stepIndex]; break; }
+    }
+    ctx2d.font = '11px "Segoe UI", sans-serif';
+    ctx2d.fillStyle = 'rgba(231, 237, 246, .5)';
+    var first = Math.ceil(view.start / tick) * tick;
+    for (var mark = first; mark <= view.end + 1e-6; mark += tick) {
+      var markX = xFor(mark);
+      ctx2d.fillRect(markX, height - 16, 1, 12);
+      var labelText = Core.formatClock(mark).replace(/\.\d+$/, '');
+      var labelWidth = ctx2d.measureText(labelText).width;
+      var labelX = markX + 3;
+      if (labelX + labelWidth > width - 2) { labelX = Math.max(2, markX - labelWidth - 3); }
+      ctx2d.fillText(labelText, labelX, height - 4);
+    }
+
+    if (state.dragFrom !== null && state.dragTo !== null) {
+      var a = xFor(Math.min(state.dragFrom, state.dragTo));
+      var b = xFor(Math.max(state.dragFrom, state.dragTo));
+      ctx2d.fillStyle = 'rgba(77, 141, 255, .28)';
+      ctx2d.fillRect(a, 0, Math.max(1, b - a), height);
+      ctx2d.strokeStyle = '#4d8dff';
+      ctx2d.lineWidth = 2;
+      ctx2d.strokeRect(a + 1, 1, Math.max(0, b - a - 2), height - 2);
+    } else if (state.selection) {
+      var sa = xFor(state.selection.start), sb = xFor(state.selection.end);
+      ctx2d.fillStyle = 'rgba(77, 141, 255, .16)';
+      ctx2d.fillRect(sa, 0, Math.max(1, sb - sa), height);
+      ctx2d.strokeStyle = 'rgba(77, 141, 255, .75)';
+      ctx2d.lineWidth = 1;
+      ctx2d.strokeRect(sa + 1, 1, Math.max(0, sb - sa - 2), height - 2);
+      // 两端的抓手：拖它可以改长度，拖中间是平移
+      ctx2d.fillStyle = 'rgba(77, 141, 255, .95)';
+      [sa, sb].forEach(function (handleX) {
+        ctx2d.fillRect(handleX - 3, 0, 6, 14);
+        ctx2d.fillRect(handleX - 3, height - 32, 6, 14);
+      });
+    }
+
+    var now = audio.currentTime || 0;
+    if (state.duration && now >= view.start && now <= view.end) {
+      var x = xFor(now);
+      ctx2d.strokeStyle = '#ffffff';
+      ctx2d.lineWidth = 1.5;
+      ctx2d.beginPath();
+      ctx2d.moveTo(x, 0); ctx2d.lineTo(x, height);
+      ctx2d.stroke();
+    }
+  }
+
+  function hexToRgba(hex, alpha) {
+    var value = hex.replace('#', '');
+    var r = parseInt(value.slice(0, 2), 16);
+    var g = parseInt(value.slice(2, 4), 16);
+    var b = parseInt(value.slice(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+  }
+
+  function renderList() {
+    var ordered = Core.sortSections(state.sections);
+    var current = selectedSection();
+    if (!ordered.length) {
+      rowsBody.innerHTML = '<tr><td colspan="7" class="empty">还没有段落：先加载音频，在时间轴上拖选区间。</td></tr>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < ordered.length; i += 1) {
+      var item = ordered[i];
+      var selected = item === current;
+      html += '<tr data-index="' + i + '" tabindex="-1"' + (selected ? ' class="sel"' : '') + '>'
+        + '<td class="num">' + (i + 1) + '</td>'
+        + '<td><span class="swatch" style="background:' + colorOf(i) + '"></span>' + escapeHtml(item.title) + '</td>'
+        + '<td class="num">' + Core.formatClock(item.start) + '–' + Core.formatClock(item.end) + '</td>'
+        + '<td class="num">' + (Math.round((item.end - item.start) * 100) / 100) + 's</td>'
+        + '<td class="num">' + (item.bpm === null ? '—' : Core.formatBpm(item.bpm)) + '</td>'
+        + '<td>' + (item.key ? escapeHtml(Core.keyLabel(item.key)) : '—') + '</td>'
+        + '<td class="row-btns">'
+        + '<button class="btn mini" data-act="play">试听</button>'
+        + '<button class="btn mini" data-act="merge">并下一段</button>'
+        + '</td></tr>';
+    }
+    rowsBody.innerHTML = html;
+  }
+
+  function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function renderStatus() {
+    var ordered = Core.sortSections(state.sections);
+    var covered = Core.coveredSeconds(state.sections);
+    var overlaps = Core.findOverlaps(state.sections);
+    var gaps = Core.findGaps(state.sections);
+    $('stat-count').textContent = ordered.length + ' 段';
+    $('stat-cover').textContent = '覆盖 ' + covered.toFixed(2) + ' 秒';
+    var overlapEl = $('stat-overlap');
+    overlapEl.textContent = overlaps.length ? overlaps.length + ' 处重叠' : '无重叠';
+    overlapEl.className = 'pill ' + (overlaps.length ? 'bad' : 'ok');
+    var gapEl = $('stat-gap');
+    gapEl.textContent = gaps.length ? gaps.length + ' 处空隙' : '无空隙';
+    gapEl.className = 'pill ' + (gaps.length ? 'warn' : 'ok');
+
+    var fitEl = $('stat-fit');
+    var lastEnd = Core.maxEnd(state.sections);
+    if (state.duration && ordered.length && lastEnd > state.duration + 0.05) {
+      fitEl.textContent = '标注超出音频 ' + (Math.round((lastEnd - state.duration) * 100) / 100) + ' 秒';
+      fitEl.className = 'pill bad';
+    } else if (state.duration && ordered.length && state.duration - lastEnd > 0.05) {
+      fitEl.textContent = '音频还有 ' + (Math.round((state.duration - lastEnd) * 100) / 100) + ' 秒未标注';
+      fitEl.className = 'pill warn';
+    } else {
+      fitEl.textContent = '';
+      fitEl.className = 'pill hidden';
+    }
+    $('stat-file').textContent = state.audioName ? ('音频：' + state.audioName) : '';
+    $('time-total').textContent = Core.formatClock(state.duration);
+
+    var view = viewWindow();
+    var zoomed = view.end - view.start < fullSpan() - 0.001;
+    $('zoom-label').textContent = zoomed
+      ? '视野 ' + (Math.round((view.end - view.start) * 10) / 10) + ' 秒'
+      : '全曲';
+    $('grid-readout').textContent = gridEnabled()
+      ? '网格 ' + formatStep(Core.niceStep(view.end - view.start, 40))
+      : '网格关闭';
+  }
+
+  function refresh() { renderList(); renderStatus(); draw(); }
+
+  // 当前时间是可编辑输入框：播放刷新时不要覆盖正在输入的内容
+  function setTimeDisplay(seconds, force) {
+    var input = $('time-current');
+    if (!input) { return; }
+    if (force || document.activeElement !== input) {
+      input.value = Core.formatClock(seconds || 0);
+    }
+  }
+
+  function commitTimeEdit() {
+    var input = $('time-current');
+    if (!input) { return; }
+    if (!state.audioUrl || !state.duration) {
+      setError('先加载音频再编辑当前时间');
+      setTimeDisplay(audio.currentTime || 0, true);
+      return;
+    }
+    var raw = String(input.value || '').trim();
+    var target;
+    try {
+      target = Core.parseClock(raw);
+    } catch (error) {
+      setError('时间格式应类似 12.5 / 0:12.5 / 1:02:03');
+      setTimeDisplay(audio.currentTime || 0, true);
+      return;
+    }
+    target = Math.min(Math.max(target, 0), state.duration);
+    setError('');
+    audio.currentTime = target;
+    setTimeDisplay(target, true);
+    var before = viewWindow().start;
+    ensureVisible(target);
+    if (viewWindow().start !== before) { renderStatus(); }
+    draw();
+  }
+
+  // 播放指针跳转：onlyPaused=true 用于点击/双击（播放中无效）；撤销/重做边界编辑强制跳转
+  function movePlayhead(seconds, onlyPaused) {
+    if (!state.audioUrl || !isFinite(seconds)) { return false; }
+    if (onlyPaused && !audio.paused) { return false; }
+    var limit = state.duration || audio.duration || 0;
+    var target = Math.min(Math.max(Number(seconds), 0), limit || Number(seconds));
+    audio.currentTime = target;
+    setTimeDisplay(target);
+    var before = viewWindow().start;
+    ensureVisible(target);
+    if (viewWindow().start !== before) { renderStatus(); }
+    draw();
+    return true;
+  }
+
+  function seekIfPaused(seconds) { return movePlayhead(seconds, true); }
+
+  // ---- 全局撤销 / 重做：所有段落编辑共用一份历史 ----
+  var uidCounter = 0;
+  var history = { undo: [], redo: [], limit: 100 };
+
+  function ensureUid(section) {
+    if (!section._uid) {
+      uidCounter += 1;
+      section._uid = 'sec-' + uidCounter;
+    }
+    return section;
+  }
+
+  function ensureUidsInState() {
+    for (var i = 0; i < state.sections.length; i += 1) { ensureUid(state.sections[i]); }
+  }
+
+  function cloneSections(list) { return JSON.parse(JSON.stringify(list)); }
+
+  function captureEditState() { return { sections: cloneSections(state.sections) }; }
+
+  function indexByUid(uid) {
+    if (uid === null || uid === undefined) { return -1; }
+    var ordered = Core.sortSections(state.sections);
+    for (var i = 0; i < ordered.length; i += 1) {
+      if (ordered[i]._uid === uid) { return i; }
+    }
+    return -1;
+  }
+
+  function updateHistoryButtons() {
+    var undoBtn = $('undo-btn');
+    var redoBtn = $('redo-btn');
+    if (!undoBtn || !redoBtn) { return; }
+    undoBtn.disabled = !history.undo.length;
+    redoBtn.disabled = !history.redo.length;
+    undoBtn.title = history.undo.length
+      ? '撤销：' + history.undo[history.undo.length - 1].action + '（Ctrl+Z）'
+      : '撤销（Ctrl+Z）';
+    redoBtn.title = history.redo.length
+      ? '重做：' + history.redo[history.redo.length - 1].action + '（Ctrl+Y / Ctrl+Shift+Z）'
+      : '重做（Ctrl+Y / Ctrl+Shift+Z）';
+  }
+
+  function clearHistory() {
+    history.undo = [];
+    history.redo = [];
+    updateHistoryButtons();
+  }
+
+  function recordEdit(action, before, focusUid, fallbackIndex, boundary) {
+    ensureUidsInState();
+    history.undo.push({
+      action: action,
+      before: before,
+      after: captureEditState(),
+      focusUid: focusUid === undefined ? null : focusUid,
+      fallbackIndex: typeof fallbackIndex === 'number' ? fallbackIndex : 0,
+      boundary: Boolean(boundary)
+    });
+    if (history.undo.length > history.limit) { history.undo.shift(); }
+    history.redo = [];
+    updateHistoryButtons();
+  }
+
+  function applyHistorySnapshot(snapshot, entry) {
+    state.sections = cloneSections(snapshot.sections || []);
+    ensureUidsInState();
+    state.selection = null;
+    state.dragFrom = null;
+    state.dragTo = null;
+    var index = entry.focusUid ? indexByUid(entry.focusUid) : -1;
+    var found = index >= 0;
+    if (!found && state.sections.length) {
+      index = Math.min(Math.max(Number(entry.fallbackIndex) || 0, 0), state.sections.length - 1);
+    }
+    setError('');
+    if (index < 0) {
+      state.selected = -1;
+      clearForm();
+      refresh();
+      return;
+    }
+    selectIndex(index);      // 右侧表单回填 + 选中（必要时把视野移过去）
+    focusListRow(index);     // 下方列表滚动并聚焦到这一行
+    if (entry.boundary && found) {
+      var section = Core.sortSections(state.sections)[index];
+      if (section) {
+        // 边界编辑的撤销/重做：播放区也定位到该段，并把播放指针移到段首
+        movePlayhead(section.start, false);
+      }
+    }
+  }
+
+  function undoEdit() {
+    if (!history.undo.length) { return false; }
+    var entry = history.undo.pop();
+    history.redo.push(entry);
+    applyHistorySnapshot(entry.before, entry);
+    updateHistoryButtons();
+    return true;
+  }
+
+  function redoEdit() {
+    if (!history.redo.length) { return false; }
+    var entry = history.redo.pop();
+    history.undo.push(entry);
+    applyHistorySnapshot(entry.after, entry);
+    updateHistoryButtons();
+    return true;
+  }
+
+  function focusListRow(index) {
+    var row = rowsBody.querySelector('tr[data-index="' + index + '"]');
+    if (!row) { return; }
+    if (typeof row.scrollIntoView === 'function') {
+      row.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+    if (typeof row.focus === 'function') { row.focus({ preventScroll: true }); }
+  }
+
+  // Ctrl+点击段落：选中 + 右侧表单回填 + 列表焦点滚动到对应行
+  function locateSectionInList(index) {
+    var ordered = Core.sortSections(state.sections);
+    if (index < 0 || index >= ordered.length) { return; }
+    selectIndex(index);
+    focusListRow(index);
+  }
+
+  function markSelectedRow() {
+    var ordered = orderedSections();
+    var current = selectedSection();
+    var rows = rowsBody.querySelectorAll('tr[data-index]');
+    for (var i = 0; i < rows.length; i += 1) {
+      var index = Number(rows[i].getAttribute('data-index'));
+      rows[i].classList.toggle('sel', current !== null && ordered[index] === current);
+    }
+  }
+
+  function selectIndex(index, keepList) {
+    state.selected = index;
+    var ordered = Core.sortSections(state.sections);
+    if (index >= 0 && index < ordered.length) {
+      var item = ordered[index];
+      // 选中的段在视野外时，把视野挪过去
+      var view = viewWindow();
+      if (item.end < view.start || item.start > view.end) {
+        var width = Math.max(0.5, view.end - view.start);
+        var center = (item.start + item.end) / 2;
+        state.view = Core.clampWindow(
+          { start: center - width / 2, end: center + width / 2 }, fullSpan()
+        );
+      }
+      fields.title.value = item.title;
+      fields.start.value = Core.formatClock(item.start);
+      fields.end.value = Core.formatClock(item.end);
+      fields.bpm.value = item.bpm === null ? '' : Core.formatBpm(item.bpm);
+      fields.key.value = item.keyRaw || '';
+      $('form-title').textContent = '编辑第 ' + (index + 1) + ' 段';
+    } else {
+      state.selected = -1;
+      $('form-title').textContent = '新建段落';
+    }
+    if (keepList) {
+      // 列表行点击：原地更新选中态，不重建 rowsBody，否则第一击就换掉 <tr>，
+      // 浏览器不会在同一行上触发 dblclick，双击跳到段首就失效了。
+      markSelectedRow();
+      renderStatus();
+      draw();
+    } else {
+      refresh();
+    }
+  }
+
+  function readForm() {
+    setError('');
+    var start = Core.parseClock(fields.start.value);
+    var end = Core.parseClock(fields.end.value);
+    var title = fields.title.value.trim();
+    return {
+      title: title || defaultTitleAt(start),
+      start: start, end: end,
+      bpm: fields.bpm.value, key: fields.key.value
+    };
+  }
+
+  function defaultTitleAt(start) {
+    var ordered = Core.sortSections(state.sections);
+    return '段 ' + (ordered.length + 1);
+  }
+
+  function applyForm(handler) {
+    try {
+      var data = readForm();
+      handler(data);
+      setError('');
+      refresh();
+    } catch (error) {
+      setError(error.message);
+    }
+  }
+
+  function clearForm() {
+    fields.title.value = '';
+    fields.start.value = '';
+    fields.end.value = '';
+    fields.bpm.value = '';
+    fields.key.value = '';
+    $('form-title').textContent = '新建段落';
+  }
+
+  function addSection(data) {
+    var section = Core.makeSection(data);
+    // 和 main.py --struct 对齐：终点超出音频会被截断（允许，状态栏会提示），
+    // 起点就超出音频则永远分析不到，直接拒绝。
+    if (state.duration && section.start >= state.duration) {
+      throw new Error('起点超出音频时长（' + Core.formatClock(state.duration) + '）');
+    }
+    ensureUidsInState();
+    var before = captureEditState();
+    ensureUid(section);
+    state.sections.push(section);
+    var index = Core.sortSections(state.sections).indexOf(section);
+    state.selected = -1;
+    state.selection = null;
+    state.dragFrom = null;
+    state.dragTo = null;
+    clearForm();
+    refresh();
+    recordEdit('添加段落', before, section._uid, index, true);
+  }
+
+  function updateSelected(data) {
+    if (state.selected < 0) { throw new Error('先在时间轴或列表里选一段'); }
+    var ordered = Core.sortSections(state.sections);
+    var target = ordered[state.selected];
+    var section = Core.makeSection(data);
+    ensureUidsInState();
+    ensureUid(target);
+    var before = captureEditState();
+    var oldStart = target.start;
+    var oldEnd = target.end;
+    target.title = section.title;
+    target.start = section.start;
+    target.end = section.end;
+    target.bpm = section.bpm;
+    target.key = section.key;
+    target.keyRaw = section.keyRaw;
+    var index = indexOfSection(target);
+    selectIndex(index);
+    recordEdit('编辑段落', before, target._uid, index,
+      section.start !== oldStart || section.end !== oldEnd);
+  }
+
+  function indexOfSection(section) {
+    return Core.sortSections(state.sections).indexOf(section);
+  }
+
+  function deleteSelected() {
+    if (state.selected < 0) { return; }
+    ensureUidsInState();
+    var ordered = Core.sortSections(state.sections);
+    var target = ordered[state.selected];
+    ensureUid(target);
+    var before = captureEditState();
+    var index = state.selected;
+    state.sections.splice(state.sections.indexOf(target), 1);
+    selectIndex(-1);
+    recordEdit('删除段落', before, target._uid, index, true);
+  }
+
+  function prefillFromSelection() {
+    if (!state.selection) { return; }
+    fields.start.value = Core.formatClock(state.selection.start);
+    fields.end.value = Core.formatClock(state.selection.end);
+    if (!fields.title.value.trim()) { fields.title.value = defaultTitleAt(state.selection.start); }
+    fields.title.focus();
+    fields.title.select();
+  }
+
+  function testPlay(item) {
+    if (!state.audioUrl) { setError('先加载音频才能试听'); return; }
+    audio.currentTime = item.start;
+    audio.play();
+    window.setTimeout(function () {
+      if (!audio.paused && audio.currentTime >= item.end - 0.05) { audio.pause(); }
+    }, Math.max(200, (item.end - item.start) * 1000));
+  }
+
+  function setAudio(file) {
+    if (state.audioUrl) { URL.revokeObjectURL(state.audioUrl); }
+    state.audioUrl = URL.createObjectURL(file);
+    state.audioName = file.name;
+    state.draftPath = '';
+    state.peaks = null;
+    state.view = null;
+    audio.src = state.audioUrl;
+    audio.load();
+    $('audio-name').textContent = file.name;
+    loadPeaks(file);
+  }
+
+  function loadPeaks(file) {
+    if (!window.OfflineAudioContext && !window.webkitOfflineAudioContext) { return; }
+    state.peaksLoading = true;
+    $('hint').textContent = '解析波形…';
+    var Context = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var context = new Context(1, 1, 8000);
+    file.arrayBuffer().then(function (buffer) {
+      return context.decodeAudioData(buffer);
+    }).then(function (decoded) {
+      var channel = decoded.getChannelData(0);
+      // 每秒 24 个 bucket：全曲铺开够用，放大到几秒也还有细节；上限 4 万，内存只有几百 KB
+      var buckets = Math.max(600, Math.min(40000, Math.ceil((decoded.duration || 1) * 24)));
+      var size = Math.max(1, Math.floor(channel.length / buckets));
+      var stride = Math.max(1, Math.floor(size / 8));
+      var low = new Float32Array(buckets);
+      var high = new Float32Array(buckets);
+      var peak = 0;
+      for (var i = 0; i < buckets; i += 1) {
+        var lo = 0, hi = 0;
+        var end = Math.min(channel.length, (i + 1) * size);
+        for (var j = i * size; j < end; j += stride) {
+          var value = channel[j];
+          if (value < lo) { lo = value; }
+          if (value > hi) { hi = value; }
+        }
+        low[i] = lo;
+        high[i] = hi;
+        if (-lo > peak) { peak = -lo; }
+        if (hi > peak) { peak = hi; }
+      }
+      if (peak > 0) {
+        for (var k = 0; k < buckets; k += 1) { low[k] /= peak; high[k] /= peak; }
+      }
+      state.peaks = { low: low, high: high };
+      state.peaksLoading = false;
+      $('hint').textContent = HINT_IDLE;
+      refresh();
+    }).catch(function () {
+      state.peaksLoading = false;
+      state.peaks = null;
+      $('hint').textContent = '波形解析失败（不影响标注）；' + HINT_IDLE;
+      draw();
+    });
+  }
+
+  function exportDraft() {
+    var text = Core.draftText(state.sections, { source: state.audioName, duration: state.duration });
+    $('preview').textContent = text;
+    $('output').classList.remove('hidden');
+    $('output').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return text;
+  }
+
+  function downloadDraft() {
+    var text = exportDraft();
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var link = document.createElement('a');
+    var base = state.audioName ? state.audioName.replace(/\.[^.]+$/, '') : 'draft';
+    link.href = URL.createObjectURL(blob);
+    link.download = base + '.sections.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+  }
+
+  function copyDraft() {
+    var text = exportDraft();
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(text).catch(function () { setError('复制失败，可手动从文本框复制'); });
+    }
+  }
+
+  // ---- events ----
+  function loadDraftFile(file) {
+    file.text().then(function (text) {
+      try {
+        var parsed = Core.parseDraft(text);
+        state.sections = parsed.sections;
+        ensureUidsInState();
+        state.draftPath = file.name;
+        state.view = null;
+        state.selection = null;
+        clearHistory();
+        selectIndex(-1);
+        setError(parsed.warnings.length ? parsed.warnings.join('；') : '');
+        $('hint').textContent = '已载入草稿 ' + file.name + '（' + parsed.sections.length + ' 段）';
+      } catch (error) {
+        setError('草稿格式有问题：' + error.message);
+      }
+    });
+  }
+
+  $('audio-input').addEventListener('change', function (event) {
+    var file = event.target.files && event.target.files[0];
+    if (file) { setAudio(file); }
+    event.target.value = '';
+  });
+
+  $('draft-input').addEventListener('change', function (event) {
+    var file = event.target.files && event.target.files[0];
+    if (file) { loadDraftFile(file); }
+    event.target.value = '';
+  });
+
+  // ---- 拖入文件：音频走音频，其余当草稿读 ----
+  var AUDIO_EXT = ['mp3', 'wav', 'flac', 'm4a', 'aac', 'ogg', 'opus', 'aiff', 'aif', 'au', 'pcm', 'webm'];
+
+  function isAudioFile(file) {
+    if ((file.type || '').indexOf('audio/') === 0) { return true; }
+    var ext = String(file.name || '').split('.').pop().toLowerCase();
+    return AUDIO_EXT.indexOf(ext) >= 0;
+  }
+
+  function hasFiles(event) {
+    var types = event.dataTransfer && event.dataTransfer.types;
+    return Boolean(types) && Array.prototype.indexOf.call(types, 'Files') >= 0;
+  }
+
+  document.addEventListener('dragenter', function (event) {
+    if (!hasFiles(event)) { return; }
+    event.preventDefault();
+    document.body.classList.add('dropping');
+  });
+  document.addEventListener('dragover', function (event) {
+    if (!hasFiles(event)) { return; }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  });
+  document.addEventListener('dragleave', function (event) {
+    if (event.relatedTarget === null) { document.body.classList.remove('dropping'); }
+  });
+  document.addEventListener('drop', function (event) {
+    if (!hasFiles(event)) { return; }
+    event.preventDefault();
+    document.body.classList.remove('dropping');
+    var file = event.dataTransfer.files[0];
+    if (!file) { return; }
+    if (isAudioFile(file)) { setAudio(file); }
+    else { loadDraftFile(file); }
+  });
+
+  $('new-btn').addEventListener('click', function () {
+    state.sections = [];
+    state.selected = -1;
+    state.selection = null;
+    state.dragFrom = null;
+    state.dragTo = null;
+    state.view = null;
+    state.draftPath = '';
+    clearHistory();
+    clearForm();
+    setError('');
+    $('hint').textContent = HINT_IDLE;
+    refresh();
+  });
+
+  function renderTapBpm() {
+    var bpmEl = $('tap-bpm');
+    var metaEl = $('tap-meta');
+    if (tapResult.bpm === null) {
+      bpmEl.textContent = '—';
+      metaEl.textContent = tapResult.count >= 2
+        ? '间隔不在 20~400 BPM 内，重置后再敲'
+        : '跟着节拍连续敲击 4 次以上';
+      return;
+    }
+    bpmEl.textContent = tapResult.bpm.toFixed(1);
+    var note = '已敲 ' + tapResult.count + ' 次';
+    note += tapResult.intervals >= 2
+      ? ' · 基于 ' + tapResult.intervals + ' 个间隔'
+      : ' · 再多敲几次更稳';
+    metaEl.textContent = note;
+  }
+
+  function tapNow() {
+    var now = (window.performance && window.performance.now
+      ? window.performance.now() : Date.now()) / 1000;
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 3.0) {
+      tapTimes = [];
+    }
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] < 0.15) {
+      return;
+    }
+    tapTimes.push(now);
+    if (tapTimes.length > 12) { tapTimes = tapTimes.slice(-12); }
+    tapResult = Core.tapBpm(tapTimes);
+    renderTapBpm();
+    var pad = $('tap-pad');
+    pad.classList.add('hit');
+    if (tapPulseTimer) { clearTimeout(tapPulseTimer); }
+    tapPulseTimer = setTimeout(function () { pad.classList.remove('hit'); }, 90);
+  }
+
+  function resetTapBpm() {
+    tapTimes = [];
+    tapResult = { bpm: null, count: 0, intervals: 0 };
+    renderTapBpm();
+  }
+
+  function tapToForm() {
+    if (tapResult.bpm === null) { setError('先跟着节拍敲几下，等 BPM 出现'); return; }
+    fields.bpm.value = Core.formatBpm(tapResult.bpm);
+    setError('');
+    fields.bpm.focus();
+    fields.bpm.select();
+  }
+
+  function tapToSelected() {
+    if (tapResult.bpm === null) { setError('先跟着节拍敲几下，等 BPM 出现'); return; }
+    if (state.selected < 0) { setError('先在时间轴或列表里选一段'); return; }
+    ensureUidsInState();
+    var target = Core.sortSections(state.sections)[state.selected];
+    ensureUid(target);
+    var before = captureEditState();
+    var index = state.selected;
+    target.bpm = Core.validateBpm(String(tapResult.bpm));
+    fields.bpm.value = Core.formatBpm(target.bpm);
+    setError('');
+    refresh();
+    recordEdit('写入 BPM', before, target._uid, index, false);
+  }
+
+  $('tap-pad').addEventListener('click', tapNow);
+  $('tap-reset').addEventListener('click', resetTapBpm);
+  $('tap-to-form').addEventListener('click', tapToForm);
+  $('tap-to-selected').addEventListener('click', tapToSelected);
+
+  $('undo-btn').addEventListener('click', undoEdit);
+  $('redo-btn').addEventListener('click', redoEdit);
+
+  $('time-current').addEventListener('focus', function () {
+    setError('');
+    this.select();
+  });
+  $('time-current').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitTimeEdit();
+      skipTimeBlurCommit = true;
+      this.blur();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      skipTimeBlurCommit = true;
+      setTimeDisplay(audio.currentTime || 0, true);
+      this.blur();
+    }
+  });
+  $('time-current').addEventListener('blur', function () {
+    if (skipTimeBlurCommit) {
+      skipTimeBlurCommit = false;
+      return;
+    }
+    commitTimeEdit();
+  });
+
+  $('export-btn').addEventListener('click', exportDraft);
+  $('copy-btn').addEventListener('click', copyDraft);
+  $('download-btn').addEventListener('click', downloadDraft);
+  $('close-output').addEventListener('click', function () { $('output').classList.add('hidden'); });
+
+  $('add-btn').addEventListener('click', function () { applyForm(addSection); });
+  $('update-btn').addEventListener('click', function () { applyForm(updateSelected); });
+  $('delete-btn').addEventListener('click', deleteSelected);
+  $('clear-selection-btn').addEventListener('click', function () {
+    state.selection = null; selectIndex(-1); refresh();
+  });
+
+  $('use-current-start').addEventListener('click', function () {
+    fields.start.value = Core.formatClock(audio.currentTime || 0);
+  });
+  $('use-current-end').addEventListener('click', function () {
+    fields.end.value = Core.formatClock(audio.currentTime || 0);
+  });
+
+  $('play-btn').addEventListener('click', function () {
+    if (!state.audioUrl) { setError('先加载音频'); return; }
+    if (audio.paused) { audio.play(); } else { audio.pause(); }
+  });
+
+  $('volume').addEventListener('input', function (event) {
+    audio.volume = Number(event.target.value);
+  });
+
+  audio.addEventListener('loadedmetadata', function () {
+    state.duration = audio.duration || 0;
+    renderStatus();
+    draw();
+  });
+  audio.addEventListener('timeupdate', function () {
+    setTimeDisplay(audio.currentTime || 0);
+    if (!audio.paused && state.view) {
+      var before = viewWindow();
+      ensureVisible(audio.currentTime || 0);
+      var after = viewWindow();
+      if (after.start !== before.start) { renderStatus(); }
+    }
+    draw();
+  });
+  audio.addEventListener('play', function () { $('play-btn').textContent = '⏸'; });
+  audio.addEventListener('pause', function () { $('play-btn').textContent = '▶'; });
+  audio.addEventListener('ended', function () { $('play-btn').textContent = '▶'; });
+
+  canvas.addEventListener('pointerdown', function (event) {
+    if (!state.duration && !state.sections.length) { return; }
+    canvas.setPointerCapture(event.pointerId);
+    if (event.shiftKey) {
+      // Shift+拖拽 = 平移视野
+      state.panFrom = event.clientX;
+      state.panViewFrom = viewWindow();
+      return;
+    }
+    var time = timeAt(event.clientX);
+    var grab = pixelsToSeconds(8);
+    if (event.ctrlKey) {
+      // Ctrl+点击段落：定位到下方列表对应行（不拖选、不跳转）
+      var ctrlHit = hitTest(time);
+      if (ctrlHit >= 0) {
+        event.preventDefault();
+        locateSectionInList(ctrlHit);
+      }
+      return;
+    }
+    if (event.altKey) {
+      // Alt+左键 = 拖动段落（整段平移，段长不变）
+      var hitIndex = hitTest(time);
+      if (hitIndex < 0) { return; }
+      selectIndex(hitIndex);
+      var target = orderedSections()[hitIndex];
+      if (!target) { return; }
+      ensureUidsInState();
+      ensureUid(target);
+      state.moveTarget = target;
+      state.moveFrom = time;
+      state.moveOrigin = { start: target.start, end: target.end };
+      state.moveSpan = fullSpan();
+      state.moveBefore = captureEditState();
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
+    // 已选区间：抓边改长度、抓中间平移
+    var selectionEdge = hitSelectionEdge(time, grab);
+    if (selectionEdge) {
+      state.selResize = selectionEdge;
+      canvas.style.cursor = 'col-resize';
+      return;
+    }
+    if (insideSelection(time)) {
+      state.selMove = { from: time, origin: { start: state.selection.start, end: state.selection.end } };
+      canvas.style.cursor = 'move';
+      return;
+    }
+    // 段落边界：改长度（和 Alt 拖动、拖选互不冲突）
+    var sectionEdge = hitSectionEdge(time, grab);
+    if (sectionEdge) {
+      ensureUidsInState();
+      ensureUid(sectionEdge.section);
+      state.edgeResize = {
+        section: sectionEdge.section, edge: sectionEdge.edge,
+        origin: { start: sectionEdge.section.start, end: sectionEdge.section.end },
+        before: captureEditState()
+      };
+      selectIndex(Core.sortSections(state.sections).indexOf(sectionEdge.section));
+      // 冻结映射（但不改用户的缩放状态）：否则把最后一段往右拉时时间轴跟着变长
+      state.dragView = viewWindow();
+      state.resizeMinStart = Math.min(state.dragView.start, sectionEdge.section.start);
+      state.resizeMaxEnd = Math.max(state.dragView.end, sectionEdge.section.end);
+      canvas.style.cursor = 'col-resize';
+      return;
+    }
+    var anchor = Core.snapTime(time, snapContext(null));
+    state.dragFrom = anchor;
+    state.dragTo = anchor;
+    draw();
+  });
+  canvas.addEventListener('pointermove', function (event) {
+    if (state.panFrom !== null) {
+      var rect = canvas.getBoundingClientRect();
+      var perPixel = viewSpan() / Math.max(1, rect.width);
+      state.view = Core.panWindow(state.panViewFrom, -(event.clientX - state.panFrom) * perPixel, fullSpan());
+      renderStatus();
+      draw();
+      return;
+    }
+    if (state.moveTarget) {
+      var span = state.moveSpan || fullSpan();
+      var length = state.moveOrigin.end - state.moveOrigin.start;
+      var delta = timeAt(event.clientX) - state.moveFrom;
+      var start = state.moveOrigin.start + delta;
+      var end = state.moveOrigin.end + delta;
+      if (start < 0) { start = 0; end = length; }
+      if (end > span) { end = span; start = Math.max(0, span - length); }
+      var snapped = Core.snapMove(start, end, snapContext(state.moveTarget));
+      if (snapped.start < 0) { snapped.start = 0; snapped.end = Math.min(span, length); }
+      if (snapped.end > span) { snapped.end = span; snapped.start = Math.max(0, span - length); }
+      state.moveTarget.start = Math.round(snapped.start * 100) / 100;
+      state.moveTarget.end = Math.round(snapped.end * 100) / 100;
+      fields.start.value = Core.formatClock(state.moveTarget.start);
+      fields.end.value = Core.formatClock(state.moveTarget.end);
+      draw();
+      return;
+    }
+    if (state.selResize) {
+      var resizeTime = Core.snapTime(timeAt(event.clientX), snapContext(null));
+      var current = state.selection;
+      if (state.selResize === 'start') {
+        current.start = Math.min(resizeTime, current.end - 0.05);
+      } else {
+        current.end = Math.max(resizeTime, current.start + 0.05);
+      }
+      current.start = Math.round(current.start * 100) / 100;
+      current.end = Math.round(current.end * 100) / 100;
+      fields.start.value = Core.formatClock(current.start);
+      fields.end.value = Core.formatClock(current.end);
+      draw();
+      return;
+    }
+    if (state.selMove) {
+      var whole = fullSpan();
+      var selLength = state.selMove.origin.end - state.selMove.origin.start;
+      var selDelta = timeAt(event.clientX) - state.selMove.from;
+      var s = state.selMove.origin.start + selDelta;
+      var e = s + selLength;
+      if (s < 0) { s = 0; e = selLength; }
+      if (e > whole) { e = whole; s = Math.max(0, whole - selLength); }
+      var selSnap = Core.snapMove(s, e, snapContext(null));
+      if (selSnap.start < 0) { selSnap.start = 0; selSnap.end = Math.min(whole, selLength); }
+      if (selSnap.end > whole) { selSnap.end = whole; selSnap.start = Math.max(0, whole - selLength); }
+      state.selection = {
+        start: Math.round(selSnap.start * 100) / 100,
+        end: Math.round(selSnap.end * 100) / 100
+      };
+      fields.start.value = Core.formatClock(state.selection.start);
+      fields.end.value = Core.formatClock(state.selection.end);
+      draw();
+      return;
+    }
+    if (state.edgeResize) {
+      var section = state.edgeResize.section;
+      var edgeTime = Core.snapTime(timeAt(event.clientX), snapContext(section));
+      if (state.edgeResize.edge === 'start') {
+        section.start = Math.min(Math.max(state.resizeMinStart, edgeTime), section.end - 0.5);
+      } else {
+        section.end = Math.max(Math.min(state.resizeMaxEnd, edgeTime), section.start + 0.5);
+      }
+      section.start = Math.round(section.start * 100) / 100;
+      section.end = Math.round(section.end * 100) / 100;
+      fields.start.value = Core.formatClock(section.start);
+      fields.end.value = Core.formatClock(section.end);
+      draw();
+      return;
+    }
+    if (state.dragFrom === null) {
+      var hoverTime = timeAt(event.clientX);
+      var hoverGrab = pixelsToSeconds(8);
+      var cursor = 'crosshair';
+      if (event.altKey && hitTest(hoverTime) >= 0) {
+        cursor = 'grab';
+      } else if (hitSelectionEdge(hoverTime, hoverGrab)) {
+        cursor = 'col-resize';
+      } else if (insideSelection(hoverTime)) {
+        cursor = 'move';
+      } else if (hitSectionEdge(hoverTime, hoverGrab)) {
+        cursor = 'col-resize';
+      }
+      canvas.style.cursor = cursor;
+      return;
+    }
+    state.dragTo = Core.snapTime(timeAt(event.clientX), snapContext(null));
+    draw();
+  });
+  canvas.addEventListener('pointerup', function (event) {
+    canvas.style.cursor = 'crosshair';
+    if (state.panFrom !== null) {
+      state.panFrom = null;
+      state.panViewFrom = null;
+      return;
+    }
+    if (state.moveTarget) {
+      var moved = state.moveTarget;
+      var movedBefore = state.moveBefore;
+      var movedOrigin = state.moveOrigin;
+      var movedIndex = Core.sortSections(state.sections).indexOf(moved);
+      state.moveTarget = null;
+      state.moveFrom = null;
+      state.moveOrigin = null;
+      state.moveBefore = null;
+      selectIndex(movedIndex);
+      if (movedBefore && movedOrigin &&
+          (moved.start !== movedOrigin.start || moved.end !== movedOrigin.end)) {
+        recordEdit('移动段落', movedBefore, moved._uid, movedIndex, true);
+      }
+      return;
+    }
+    if (state.selResize) {
+      state.selResize = null;
+      renderStatus();
+      draw();
+      return;
+    }
+    if (state.selMove) {
+      var moveOrigin = state.selMove.origin;
+      var clickWithoutMove = Math.abs(state.selection.start - moveOrigin.start) < 0.001
+        && Math.abs(state.selection.end - moveOrigin.end) < 0.001;
+      state.selMove = null;
+      if (clickWithoutMove) { seekIfPaused(timeAt(event.clientX)); }
+      renderStatus();
+      draw();
+      return;
+    }
+    if (state.edgeResize) {
+      var resized = state.edgeResize.section;
+      var edgeBefore = state.edgeResize.before;
+      var edgeOrigin = state.edgeResize.origin;
+      state.edgeResize = null;
+      state.dragView = null;
+      var resizedIndex = Core.sortSections(state.sections).indexOf(resized);
+      selectIndex(resizedIndex);
+      if (edgeBefore && edgeOrigin &&
+          (resized.start !== edgeOrigin.start || resized.end !== edgeOrigin.end)) {
+        recordEdit('调整段落边界', edgeBefore, resized._uid, resizedIndex, true);
+      }
+      return;
+    }
+    if (state.dragFrom === null) { return; }
+    var context = snapContext(null);
+    var from = state.dragFrom;
+    var to = Core.snapTime(timeAt(event.clientX), context);
+    state.dragFrom = null;
+    state.dragTo = null;
+    if (Math.abs(to - from) < 0.15) {
+      var hit = hitTest(from);
+      if (hit >= 0) {
+        selectIndex(hit);
+      } else {
+        state.selection = null;
+        refresh();
+      }
+      // 点播放区任意位置：暂停时把播放指针跳到这里（播放中 seekIfPaused 直接返回）
+      seekIfPaused(from);
+      return;
+    }
+    state.selection = { start: Math.min(from, to), end: Math.max(from, to) };
+    selectIndex(-1);
+    prefillFromSelection();
+    refresh();
+  });
+  canvas.addEventListener('pointercancel', function () {
+    state.panFrom = null;
+    state.panViewFrom = null;
+    state.dragFrom = null;
+    state.dragTo = null;
+    state.moveTarget = null;
+    state.moveFrom = null;
+    state.moveOrigin = null;
+    state.moveBefore = null;
+    state.selMove = null;
+    state.selResize = null;
+    state.edgeResize = null;
+    state.dragView = null;
+    canvas.style.cursor = 'crosshair';
+    draw();
+  });
+
+  canvas.addEventListener('wheel', function (event) {
+    if (!fullSpan()) { return; }
+    event.preventDefault();
+    if (event.shiftKey) {
+      // Shift+滚轮 = 左右平移（每格约 5% 视野，避免一步跳太远）
+      var delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      state.panFrom = null;
+      state.view = Core.panWindow(viewWindow(), (delta / 100) * viewSpan() * 0.05, fullSpan());
+    } else {
+      // 滚轮 = 以指针位置为锚点缩放
+      state.view = Core.zoomWindow(viewWindow(), timeAt(event.clientX),
+        Math.exp(-event.deltaY * 0.0015), fullSpan());
+    }
+    renderStatus();
+    draw();
+  }, { passive: false });
+
+  function zoomBy(factor) {
+    var view = viewWindow();
+    var now = audio.currentTime || 0;
+    var anchor = (now > view.start && now < view.end) ? now : (view.start + view.end) / 2;
+    state.view = Core.zoomWindow(view, anchor, factor, fullSpan());
+    renderStatus();
+    draw();
+  }
+
+  $('zoom-in').addEventListener('click', function () { zoomBy(1.8); });
+  $('zoom-out').addEventListener('click', function () { zoomBy(1 / 1.8); });
+  $('zoom-fit').addEventListener('click', function () {
+    state.view = null;
+    renderStatus();
+    draw();
+  });
+
+  $('opt-grid').addEventListener('change', function () {
+    var on = $('opt-grid').checked;
+    $('opt-snap-grid').disabled = !on;
+    $('chk-snap-grid').classList.toggle('off', !on);
+    if (!on) { $('opt-snap-grid').checked = false; }
+    renderStatus();
+    draw();
+  });
+  $('opt-snap-grid').addEventListener('change', function () { renderStatus(); });
+  $('opt-snap-edge').addEventListener('change', function () { renderStatus(); });
+  $('opt-snap-playhead').addEventListener('change', function () { renderStatus(); });
+
+  // 播放时让播放头留在视野里（只在缩放过之后才跟随）
+  function ensureVisible(seconds) {
+    var view = viewWindow();
+    var width = Math.max(0.0001, view.end - view.start);
+    if (seconds >= view.start && seconds <= view.end) { return; }
+    var start = seconds - width * 0.15;
+    state.view = Core.clampWindow({ start: start, end: start + width }, fullSpan());
+  }
+
+  function hitTest(seconds) {
+    var ordered = Core.sortSections(state.sections);
+    for (var i = 0; i < ordered.length; i += 1) {
+      if (seconds >= ordered[i].start && seconds <= ordered[i].end) { return i; }
+    }
+    return -1;
+  }
+
+  rowsBody.addEventListener('click', function (event) {
+    var row = event.target.closest('tr[data-index]');
+    if (!row) { return; }
+    var index = Number(row.getAttribute('data-index'));
+    var action = event.target.getAttribute('data-act');
+    var ordered = Core.sortSections(state.sections);
+    if (!action) {
+      if (event.ctrlKey) {
+        locateSectionInList(index);
+      } else {
+        selectIndex(index, true);
+      }
+      return;
+    }
+    if (action === 'play') { testPlay(ordered[index]); return; }
+    if (action === 'merge') {
+      try {
+        ensureUidsInState();
+        var before = captureEditState();
+        var target = ordered[index];
+        ensureUid(target);
+        var targetUid = target._uid;
+        state.sections = Core.mergeWithNext(state.sections, index);
+        selectIndex(index);
+        recordEdit('合并段落', before, targetUid, index, true);
+      } catch (error) { setError(error.message); }
+    }
+  });
+
+  // 双击列表里的段落：暂停时把上方的播放指针移到该段开头（播放中不动作）
+  rowsBody.addEventListener('dblclick', function (event) {
+    if (event.target.closest('button')) { return; }
+    var row = event.target.closest('tr[data-index]');
+    if (!row) { return; }
+    var index = Number(row.getAttribute('data-index'));
+    var section = Core.sortSections(state.sections)[index];
+    if (!section) { return; }
+    seekIfPaused(section.start);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    var tag = (event.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') { return; }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      var shortcut = String(event.key || '').toLowerCase();
+      if (shortcut === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) { redoEdit(); } else { undoEdit(); }
+        return;
+      }
+      if (shortcut === 'y') {
+        event.preventDefault();
+        redoEdit();
+        return;
+      }
+    }
+    if (event.code === 'Space') {
+      event.preventDefault();
+      $('play-btn').click();
+    } else if (event.key === 't' || event.key === 'T') {
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) { return; }
+      event.preventDefault();
+      tapNow();
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      deleteSelected();
+    }
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+  // 时间轴是弹性高度：列表增删行、窗口变化都会改它的尺寸，跟着重设画布
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { resizeCanvas(); }).observe($('timeline'));
+  }
+
+  resizeCanvas();
+  updateHistoryButtons();
+  refresh();
+}());
+</script>
+</body>
+</html>

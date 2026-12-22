@@ -1,0 +1,1433 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>音乐情绪分析 · 报告查看器</title>
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f4f5f7; --panel:#ffffff; --raise:#f7f8fa;
+  --ink:#17191f; --ink-2:#3e444f; --muted:#6c7380;
+  --line:#e2e5ea; --line-2:#eef0f4;
+  --accent:#3c6da6; --accent-2:#305a8b; --accent-soft:rgba(60,109,166,.09);
+  --pos:#2e7d63; --neg:#b04a44; --amber:#b0722a;
+  --shadow:0 1px 2px rgba(16,24,40,.05),0 10px 24px rgba(16,24,40,.05);
+  --r:14px;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f1116; --panel:#171a21; --raise:#1d212a;
+  --ink:#e9ebef; --ink-2:#c3c8d1; --muted:#939aa6;
+  --line:#2a2f39; --line-2:#222731;
+  --accent:#7ba5d6; --accent-2:#a8c6e8; --accent-soft:rgba(123,165,214,.14);
+  --pos:#63bf9b; --neg:#e08a80; --amber:#d9a75c;
+  --shadow:0 1px 2px rgba(0,0,0,.5),0 12px 28px rgba(0,0,0,.35);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font:14px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif;
+  font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:.92em}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---- 顶栏 ---- */
+.appbar{
+  position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+  padding:12px 24px; background:var(--panel); border-bottom:1px solid var(--line);
+}
+.brand{display:flex; align-items:center; gap:12px; min-width:0}
+.mark{
+  width:34px; height:34px; border-radius:10px; flex:none; display:grid; place-items:center;
+  background:linear-gradient(135deg,var(--accent),#7d9fc7); color:#fff; font-size:17px; font-weight:700;
+}
+.brand-copy{display:flex; flex-direction:column; min-width:0; line-height:1.35}
+.brand-copy strong{font-size:14.5px; font-weight:650; letter-spacing:.01em}
+.meta{color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:min(52vw,620px)}
+.actions{display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap}
+#search{
+  width:230px; height:34px; padding:0 12px; border-radius:9px; border:1px solid var(--line);
+  background:var(--raise); color:var(--ink); font-size:13px;
+}
+#search::placeholder{color:var(--muted)}
+#search:disabled{opacity:.55}
+.btn{
+  display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 13px; border-radius:9px;
+  border:1px solid var(--line); background:var(--panel); color:var(--ink-2); font-size:13px;
+  cursor:pointer; transition:border-color .15s, background .15s, color .15s;
+}
+.btn:hover{border-color:var(--accent); background:var(--accent-soft); color:var(--accent-2)}
+.btn.ghost{background:transparent}
+.btn.small{height:28px; padding:0 10px; font-size:12px}
+
+/* ---- 骨架 ---- */
+.shell{max-width:1240px; margin:0 auto; padding:24px 24px 72px; display:flex; flex-direction:column; gap:16px}
+.shell > *{min-width:0}
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); padding:18px 20px; min-width:0}
+.panel-head{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px}
+.panel-head h2{margin:0; font-size:14.5px; font-weight:650; letter-spacing:.01em}
+.hint{color:var(--muted); font-size:12px}
+.spacer{margin-left:auto}
+.nowrap{white-space:nowrap}
+
+/* ---- KPI ---- */
+.kpis{
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(172px,100%),1fr)); gap:1px;
+  background:var(--line); border:1px solid var(--line); border-radius:var(--r); overflow:hidden;
+  box-shadow:var(--shadow);
+}
+.kpi{background:var(--panel); padding:14px 18px; min-width:0}
+.kpi-label{color:var(--muted); font-size:11.5px; letter-spacing:.06em}
+.kpi-value{font-size:25px; font-weight:650; line-height:1.25; margin-top:2px; white-space:nowrap}
+.kpi-value span{font-size:12px; font-weight:400; color:var(--muted); margin-left:6px}
+.kpi-note{color:var(--muted); font-size:12px; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.meter{height:6px; border-radius:99px; background:var(--line-2); overflow:hidden; margin-top:10px}
+.meter i{display:block; height:100%; border-radius:99px; transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.kpis.compact .kpi{padding:11px 15px}
+.kpis.compact .kpi-value{font-size:20px}
+
+/* ---- 标签 / 小圆点 ---- */
+.chips{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.chip{
+  display:inline-flex; align-items:center; gap:7px; height:28px; padding:0 11px; border-radius:999px;
+  border:1px solid var(--line); background:var(--raise); color:var(--ink-2); font-size:12.5px;
+  cursor:pointer; transition:border-color .15s, color .15s, background .15s;
+}
+.chip:hover{border-color:var(--accent); color:var(--accent-2)}
+.chip[aria-pressed="true"]{background:var(--accent-soft); border-color:var(--accent); color:var(--accent-2); font-weight:600}
+.chip .dot{width:8px; height:8px; border-radius:50%; flex:none}
+.chip .count{color:var(--muted); font-size:11.5px}
+.tag{
+  display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 9px; border-radius:6px;
+  background:var(--raise); border:1px solid var(--line); color:var(--ink-2); font-size:12px; white-space:nowrap;
+}
+.tag .dot{width:7px; height:7px; border-radius:50%; flex:none}
+.pill{
+  display:inline-block; height:26px; line-height:26px; padding:0 11px; border-radius:999px;
+  color:#fff; font-size:12.5px; font-weight:600; white-space:nowrap; max-width:100%;
+  overflow:hidden; text-overflow:ellipsis; vertical-align:middle;
+}
+.pill::before{
+  content:""; display:inline-block; width:6px; height:6px; border-radius:50%;
+  background:rgba(255,255,255,.9); margin-right:7px; vertical-align:1px;
+}
+
+/* ---- 条形行（统一栅格，避免标签与条错位） ---- */
+.bar-rows{display:flex; flex-direction:column; gap:9px}
+.bar-row{
+  display:grid; grid-template-columns:minmax(48px,max-content) minmax(0,1fr) max-content;
+  align-items:center; gap:10px; font-size:12.5px;
+}
+.bar-row .b-label{color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.bar-row .b-track{height:7px; border-radius:99px; background:var(--line-2); overflow:hidden}
+.bar-row .b-track i{display:block; height:100%; border-radius:99px; transition:width .6s ease}
+.bar-row .b-value{text-align:right; color:var(--muted); white-space:nowrap}
+
+/* ---- 整体结论 ---- */
+.summary-top{display:flex; flex-direction:column; gap:8px}
+.dominant-line{display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.summary-title{margin:0; font-size:19px; font-weight:650; line-height:1.45}
+.summary-text{margin:2px 0 0; color:var(--ink-2); font-size:13px}
+.summary-meta{margin:0; color:var(--muted); font-size:12px}
+.summary-more{margin-top:2px}
+.summary-more > summary{cursor:pointer; color:var(--accent-2); font-size:12.5px; list-style:none; width:max-content}
+.summary-more > summary::-webkit-details-marker{display:none}
+.summary-more > summary:hover{text-decoration:underline}
+.summary-more[open] > summary{margin-bottom:4px}
+.summary-tags{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.summary-cols{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr)); gap:20px 28px; margin-top:18px}
+.mini-title{color:var(--muted); font-size:11.5px; letter-spacing:.06em; margin-bottom:8px}
+.texture{border-top:1px solid var(--line-2); margin-top:18px; padding-top:14px}
+.texture-line{margin:2px 0; color:var(--ink-2); font-size:12.5px}
+.texture-axes{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:10px 24px; margin-top:10px}
+.texture-axes .bar-row{padding:8px 12px; border:1px solid var(--line-2); border-radius:10px; background:var(--raise)}
+
+/* ---- 时间轴 ---- */
+.timeline{display:flex; gap:2px; height:44px; border-radius:10px; overflow:hidden; background:var(--line-2)}
+.seg{border:0; padding:0; min-width:3px; cursor:pointer; background:var(--line); transition:filter .15s}
+.seg:hover{filter:brightness(1.08) saturate(1.05)}
+.seg[aria-pressed="true"]{outline:2px solid var(--ink); outline-offset:-2px; position:relative; z-index:1}
+.seg:focus-visible{outline:2px solid var(--accent); outline-offset:-2px}
+.ticks{position:relative; height:16px; margin-top:6px; color:var(--muted); font-size:11px}
+.ticks span{position:absolute; top:0; white-space:nowrap; transform:translateX(-50%)}
+.ticks span:first-child{transform:none}
+.ticks span:last-child{transform:translateX(-100%)}
+.legend{display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:12px; color:var(--muted); font-size:12px}
+.legend .item{display:inline-flex; align-items:center; gap:6px}
+.legend .swatch{width:10px; height:10px; border-radius:3px; display:inline-block}
+
+/* ---- 曲线 ---- */
+.charts{display:flex; flex-direction:column; gap:12px}
+.chart-head{display:flex; justify-content:space-between; align-items:baseline; color:var(--ink-2); font-size:12.5px; margin-bottom:2px}
+.chart{width:100%; height:auto; display:block; overflow:visible}
+.chart text{fill:var(--muted); font-size:10.5px}
+.chart .grid{stroke:var(--line); stroke-width:1}
+.chart .zero{stroke:var(--muted); stroke-dasharray:3 3; stroke-opacity:.55}
+
+/* ---- 表格 ---- */
+.table-tools{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px}
+.table-tools .hint{margin-left:auto}
+.table-wrap{overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--panel); max-height:72vh}
+table{width:100%; min-width:960px; border-collapse:separate; border-spacing:0; table-layout:fixed; font-size:13px}
+th{position:sticky; top:0; z-index:2; background:var(--panel); border-bottom:1px solid var(--line); padding:0; text-align:left; font-weight:600}
+th button{
+  display:block; width:100%; padding:10px 12px; border:0; background:transparent; cursor:pointer;
+  color:var(--muted); font-size:11.5px; font-weight:600; letter-spacing:.03em; white-space:nowrap; text-align:left;
+}
+th.num button{text-align:right}
+th button:hover{color:var(--ink)}
+th > .th-label{display:block; padding:10px 12px; color:var(--muted); font-size:11.5px; font-weight:600; letter-spacing:.03em; white-space:nowrap}
+th.num > .th-label{text-align:right}
+th[aria-sort="ascending"] button, th[aria-sort="descending"] button{color:var(--accent-2)}
+td{padding:9px 12px; border-bottom:1px solid var(--line-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--accent-soft)}
+tbody tr[aria-selected="true"] td{background:var(--accent-soft)}
+tbody tr[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+tbody tr:last-child td{border-bottom:0}
+td.num{text-align:right}
+td.pos{color:var(--pos)}
+td.neg{color:var(--neg)}
+td .muted-cell{color:var(--muted)}
+.empty-row td{text-align:center; color:var(--muted); padding:26px 12px}
+
+/* ---- 详情 ---- */
+.detail-head{display:flex; align-items:flex-start; gap:14px; flex-wrap:wrap; margin-bottom:16px}
+.detail-title{margin:0; font-size:18px; font-weight:650; line-height:1.35}
+.detail-sub{color:var(--muted); font-size:12.5px; margin-top:3px}
+.detail-head .pill{margin-left:auto}
+.block{margin-top:18px; padding-top:16px; border-top:1px solid var(--line-2)}
+.block-title{margin:0 0 10px; color:var(--muted); font-size:11.5px; letter-spacing:.06em}
+.report-line{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:13.5px}
+.report-line strong{font-weight:650}
+.report-tags{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px}
+.desc-list{display:flex; flex-direction:column}
+.desc{display:grid; grid-template-columns:minmax(130px,190px) minmax(0,1fr); gap:4px 18px; padding:8px 0; border-bottom:1px dashed var(--line-2)}
+.desc:last-child{border-bottom:0}
+.desc-name{color:var(--muted); font-size:12px}
+.desc-value{color:var(--ink-2); font-size:13px; min-width:0}
+.desc-value .detail{display:block; color:var(--muted); font-size:11.5px; margin-top:1px}
+.kv{display:grid; grid-template-columns:max-content minmax(0,1fr); gap:7px 18px; margin:0; font-size:13px}
+.kv dt{color:var(--muted); white-space:nowrap}
+.kv dd{margin:0; color:var(--ink-2)}
+.two-col{display:grid; grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr)); gap:16px 28px}
+.sub-title{color:var(--ink-2); font-size:12.5px; font-weight:600; margin-bottom:6px}
+
+/* ---- 原始 JSON ---- */
+.panel.raw{padding:0; overflow:hidden}
+.raw > summary{
+  display:flex; align-items:center; gap:10px; padding:12px 18px; cursor:pointer;
+  font-size:13px; font-weight:600; list-style:none;
+}
+.raw > summary::-webkit-details-marker{display:none}
+.raw > summary:hover{background:var(--raise)}
+.raw[open] > summary{border-bottom:1px solid var(--line)}
+.raw-body{padding:12px 18px; max-height:520px; overflow:auto}
+.json{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace; font-size:12px; line-height:1.7; word-break:break-word}
+.json details{display:inline}
+.json summary{cursor:pointer; list-style:none; display:inline}
+.json summary::-webkit-details-marker{display:none}
+.json summary:hover{color:var(--accent-2)}
+.json .k{color:var(--accent-2)}
+.json .s{color:var(--pos)}
+.json .n{color:var(--amber)}
+.json .b{color:var(--neg)}
+.json .z{color:var(--muted)}
+
+/* ---- 空态 / 错误 ---- */
+.drop{
+  border:1.5px dashed var(--line); border-radius:18px; background:var(--panel);
+  padding:70px 24px; text-align:center;
+}
+.drop.hover{border-color:var(--accent); background:var(--accent-soft)}
+.drop h2{margin:0 0 6px; font-size:18px; font-weight:650}
+.drop p{margin:4px 0; color:var(--muted); font-size:12.5px}
+.panel.err{border-color:var(--neg)}
+.panel.err h2{color:var(--neg)}
+
+/* ---- 单曲 / 列表 ---- */
+.single-head{display:flex; align-items:flex-start; gap:14px; flex-wrap:wrap}
+.single-title{margin:0; font-size:19px; font-weight:650}
+.single-sub{color:var(--muted); font-size:12px; margin-top:4px; word-break:break-all}
+
+/* ---- 响应式 ---- */
+@media (max-width:820px){
+  .appbar{padding:10px 14px}
+  .shell{padding:16px 14px 48px}
+  .meta{max-width:100%}
+  .actions{width:100%}
+  .search{flex:1 1 100%}
+  #search{width:100%}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis .kpi:last-child{grid-column:1 / -1}
+  .panel{padding:15px 15px}
+  .summary-title{font-size:17px}
+  .desc{grid-template-columns:1fr}
+  .detail-head .pill{margin-left:0}
+  .timeline{gap:1px}
+  .seg{min-width:1px}
+}
+@media print{
+  .appbar,.table-tools,.panel.raw{display:none}
+  body{background:#fff}
+  .shell{max-width:none; padding:0}
+  .panel,.kpis{box-shadow:none; border-color:#d9d9d9; break-inside:avoid}
+  .table-wrap{max-height:none; overflow:visible}
+  table{min-width:0}
+}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <div class="brand">
+    <span class="mark" aria-hidden="true">♪</span>
+    <div class="brand-copy">
+      <strong>音乐情绪分析 · 报告查看器</strong>
+      <span class="meta" id="meta">JSON 报告</span>
+    </div>
+  </div>
+  <div class="actions">
+    <input id="search" type="search" placeholder="搜索段落 / 标签…" disabled aria-label="搜索段落或标签">
+    <label class="btn" for="file">打开 JSON</label>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <button class="btn ghost" id="theme" type="button" title="切换明暗主题">主题</button>
+  </div>
+</header>
+<main id="app" class="shell"></main>
+<script>
+(function () {
+  'use strict';
+
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var EMOTION_COLORS = {
+    '喜悦': '#a97a1c', '激昂': '#b0512e', '温柔': '#a16677', '平静': '#357d90',
+    '伤感': '#42628c', '愤怒': '#9c3a30', '紧张': '#6a5290',
+    '怀旧': '#866f4c', '孤独': '#565677', '恐惧': '#6a5290', '未判定': '#7a818c'
+  };
+  var PALETTE = ['#42628c', '#b0512e', '#357d90', '#a97a1c', '#6a5290', '#2e7d63', '#866f4c'];
+
+  var state = {
+    doc: null, mode: null, name: '', query: '', filters: new Set(),
+    sortKey: 'index', sortDir: 1, selected: null, theme: 'light',
+    sections: [], reports: {}, span: 0, fromList: false, scrollDetail: false
+  };
+
+  /* ---------------------------------------------------------------- 工具 */
+  function $(sel) { return document.querySelector(sel); }
+
+  function h(tag, props) {
+    var node = document.createElement(tag);
+    var start = 2;
+    if (props && (props.nodeType || Array.isArray(props))) { start = 1; props = null; }
+    if (props) {
+      Object.keys(props).forEach(function (key) {
+        var value = props[key];
+        if (value === undefined || value === null || value === false) return;
+        if (key === 'class') node.className = value;
+        else if (key === 'text') node.textContent = value;
+        else if (key === 'style' && typeof value === 'object') Object.assign(node.style, value);
+        else if (key.slice(0, 2) === 'on' && typeof value === 'function') node.addEventListener(key.slice(2), value);
+        else node.setAttribute(key, value === true ? '' : value);
+      });
+    }
+    for (var i = start; i < arguments.length; i++) append(node, arguments[i]);
+    return node;
+  }
+
+  function append(node, child) {
+    if (child === null || child === undefined || child === false) return;
+    if (Array.isArray(child)) { child.forEach(function (item) { append(node, item); }); return; }
+    node.appendChild(child.nodeType ? child : document.createTextNode(String(child)));
+  }
+
+  function sv(tag, attrs, text) {
+    var node = document.createElementNS(SVG_NS, tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function fmt(value, digits) {
+    if (value === null || value === undefined || isNaN(value)) return '—';
+    return Number(value).toFixed(digits === undefined ? 2 : digits);
+  }
+  function signed(value, digits) {
+    if (value === null || value === undefined || isNaN(value)) return '—';
+    var text = Number(value).toFixed(digits === undefined ? 2 : digits);
+    return (value > 0 ? '+' : '') + text;
+  }
+  function pct(value, digits) {
+    if (value === null || value === undefined || isNaN(value)) return '—';
+    return (Number(value) * 100).toFixed(digits === undefined ? 1 : digits) + '%';
+  }
+  function clock(seconds) {
+    if (seconds === null || seconds === undefined || isNaN(seconds)) return '—';
+    var total = Number(seconds);
+    var minutes = Math.floor(total / 60);
+    var rest = total - minutes * 60;
+    return minutes + ':' + (rest < 10 ? '0' : '') + rest.toFixed(2);
+  }
+  function ratio(value, low, high) {
+    var span = (high - low) || 1;
+    return Math.max(0, Math.min(1, (Number(value) - low) / span));
+  }
+  function labelNames(value) {
+    return String(value === undefined || value === null ? '' : value)
+      .split(' / ')
+      .filter(function (name) { return name; });
+  }
+  function colorOf(name) {
+    return EMOTION_COLORS[labelNames(name)[0]] || PALETTE[0];
+  }
+  function polarityNote(value) {
+    if (value === null || value === undefined || isNaN(value)) return '—';
+    return value < 0 ? '负向' : value > 0 ? '正向' : '中性';
+  }
+  function stateText(value) {
+    return value === 'mixed' ? '两强并列' : value === 'undecided' ? '未判定' : '已判定';
+  }
+  function polarityText(polarities) {
+    if (!polarities) return '—';
+    return '正向 ' + pct(polarities.positive, 0) +
+      ' · 负向 ' + pct(polarities.negative, 0) +
+      ' · 中性 ' + pct(polarities.neutral, 0);
+  }
+
+  function meter(value, low, high, color) {
+    return h('div', { class: 'meter' },
+      h('i', { style: { width: (ratio(value, low, high) * 100).toFixed(1) + '%', background: color || 'var(--accent)' } }));
+  }
+
+  function barRow(label, value, text, color) {
+    return h('div', { class: 'bar-row', title: label + ' ' + text },
+      h('span', { class: 'b-label', text: label }),
+      h('span', { class: 'b-track' },
+        h('i', { style: { width: (ratio(value, 0, 1) * 100).toFixed(1) + '%', background: color || 'var(--accent)' } })),
+      h('span', { class: 'b-value', text: text }));
+  }
+
+  function pill(title, color) {
+    return h('span', { class: 'pill', style: { background: color || colorOf(title) }, text: title });
+  }
+
+  function dotTag(title, color) {
+    return h('span', { class: 'tag' },
+      h('i', { class: 'dot', style: { background: color || 'var(--accent)' } }), title);
+  }
+
+  function panelHead(title, note, extra) {
+    return h('div', { class: 'panel-head' },
+      h('h2', null, title),
+      note ? h('span', { class: 'hint', text: note }) : null,
+      extra || null);
+  }
+
+  /* ---------------------------------------------------------------- 载入 */
+  function readFile(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try { show(JSON.parse(String(reader.result)), file.name); }
+      catch (error) { showError('JSON 解析失败：' + error.message); }
+    };
+    reader.onerror = function () { showError('读取文件失败'); };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  function show(data, name) {
+    state.doc = data;
+    state.name = name || '';
+    state.selected = null;
+    state.filters = new Set();
+    state.query = '';
+    state.sortKey = 'index';
+    state.sortDir = 1;
+    state.scrollDetail = false;
+    state.fromList = false;
+    var input = $('#search');
+    if (input) input.value = '';
+    try {
+      var kind = detect(data);
+      state.mode = kind.mode;
+      if (kind.mode === 'list') state.doc = kind.items;
+      if (input) input.disabled = kind.mode !== 'sections';
+      $('#meta').textContent = describe(kind, name);
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (error) {
+      showError(error.message);
+    }
+  }
+
+  function describe(kind, name) {
+    var label = name ? name + ' · ' : '';
+    if (kind.mode === 'sections') {
+      var count = kind.doc.section_count || Object.keys(kind.doc.analysis || {}).length;
+      var span = (kind.doc.finalReport && kind.doc.finalReport.total_duration) || 0;
+      return label + '分段文档 · ' + count + ' 段 · 覆盖 ' + clock(span);
+    }
+    if (kind.mode === 'list') return label + '报告数组 · ' + kind.items.length + ' 条';
+    return label + '单曲报告 · ' + (kind.report.title || '未命名');
+  }
+
+  function detect(data) {
+    if (Array.isArray(data)) {
+      if (!data.length) throw new Error('JSON 是空数组');
+      return { mode: 'list', items: data };
+    }
+    if (data && data.analysis && data.finalReport) return { mode: 'sections', doc: data };
+    if (data && data.finalReport) return { mode: 'sections', doc: data };
+    if (data && typeof data.valence === 'number' && data.dominant !== undefined) {
+      return { mode: 'single', report: data };
+    }
+    throw new Error('无法识别的 JSON：需要单曲报告、报告数组，或 --struct 生成的分段文档');
+  }
+
+  function showError(message) {
+    var app = $('#app');
+    app.textContent = '';
+    app.appendChild(h('section', { class: 'panel err' },
+      h('h2', null, '加载失败'),
+      h('p', { text: message }),
+      h('p', { class: 'hint' },
+        '生成报告：',
+        h('code', { text: 'python main.py 歌.mp3 --json > 报告.json' }),
+        ' 或 ',
+        h('code', { text: 'python main.py 歌.mp3 --struct 分段.txt --out 报告.json' }))));
+  }
+
+  /* ---------------------------------------------------------------- 渲染 */
+  function render() {
+    var app = $('#app');
+    app.textContent = '';
+    if (!state.doc) { app.appendChild(emptyDrop()); return; }
+    var frag = document.createDocumentFragment();
+    if (state.mode === 'sections') renderSections(state.doc, frag);
+    else if (state.mode === 'list') renderList(state.doc, frag);
+    else renderSingle(state.doc, frag);
+    app.appendChild(frag);
+    if (state.scrollDetail) {
+      state.scrollDetail = false;
+      var detail = $('#detail');
+      if (detail) detail.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function emptyDrop() {
+    return h('section', { class: 'drop', id: 'drop' },
+      h('h2', null, '拖入 JSON'),
+      h('p', null, '或打开 JSON / ?src=报告.json'),
+      h('p', null, '单曲报告 / 报告数组 / 分段文档'));
+  }
+
+  /* ---------------------------------------------------------------- 分段文档 */
+  function renderSections(doc, frag) {
+    var final = doc.finalReport || {};
+    var sections = (final.sections || []).slice().sort(function (a, b) { return (a.start || 0) - (b.start || 0); });
+    var span = final.total_duration || (sections.length ? sections[sections.length - 1].end : 0) ||
+      (final.coverage && final.coverage.audio_duration) || 0;
+
+    state.sections = sections;
+    state.reports = doc.analysis || {};
+    state.span = span;
+
+    frag.appendChild(kpiStrip(final));
+    frag.appendChild(summaryPanel(final));
+    if (sections.length) {
+      frag.appendChild(timelinePanel(sections, span));
+      frag.appendChild(curvePanel(sections, span));
+      frag.appendChild(tablePanel(sections));
+      frag.appendChild(detailPanel(sections));
+    } else {
+      frag.appendChild(h('section', { class: 'panel' },
+        panelHead('整体报告', '无逐段数据'),
+        reportBody(final, { compact: true })));
+    }
+    var issues = coveragePanel(final.coverage);
+    if (issues) frag.appendChild(issues);
+    frag.appendChild(rawPanel(doc, '原始 JSON（完整文档）'));
+  }
+
+  function kpiStrip(report, compact) {
+    var items = [
+      { label: '效价', value: signed(report.valence), note: polarityNote(report.valence),
+        meter: meter(report.valence, -1, 1, (report.valence || 0) >= 0 ? 'var(--pos)' : 'var(--neg)') },
+      { label: '唤醒度', value: fmt(report.arousal), note: '平静 ↔ 激昂',
+        meter: meter(report.arousal, 0, 1, '#c47a3a') },
+      { label: '能量', value: fmt(report.energy), note: '响度 · 密度 · 低频',
+        meter: meter(report.energy, 0, 1, '#b0722a') },
+      { label: '强度', value: fmt(report.intensity), note: '情绪密度',
+        meter: meter(report.intensity, 0, 1, 'var(--accent)') },
+      { label: '置信度', value: fmt(report.confidence), note: '综合把握',
+        meter: meter(report.confidence, 0, 1, 'var(--accent)') }
+    ];
+    return h('div', { class: 'kpis' + (compact ? ' compact' : '') }, items.map(function (item) {
+      return h('div', { class: 'kpi' },
+        h('div', { class: 'kpi-label', text: item.label }),
+        h('div', { class: 'kpi-value', text: item.value }),
+        h('div', { class: 'kpi-note', text: item.note }),
+        item.meter);
+    }));
+  }
+
+  function tagSplit(report) {
+    var groups = report.tag_groups || {};
+    var scene = groups.scene || [];
+    var music = groups.emotion || [];
+    if (!groups.emotion && !groups.scene) music = report.tags || [];
+    return { music: music, scene: scene };
+  }
+
+  function tagLine(tags, prefix) {
+    if (!tags || !tags.length) return null;
+    return h('div', { class: 'report-tags' },
+      prefix ? h('span', { class: 'hint', text: prefix }) : null,
+      tags.map(function (tag) {
+        var known = EMOTION_COLORS[tag] !== undefined;
+        return dotTag(tag, known ? colorOf(tag) : 'var(--accent)');
+      }));
+  }
+
+  function summaryPanel(final) {
+    var split = tagSplit(final);
+    var distribution = final.label_distribution || [];
+    var mixture = final.mixture || [];
+    var weights = final.tag_weights || [];
+    var dims = final.dimension_confidence || {};
+    var coverage = final.coverage;
+    var columns = [];
+
+    if (distribution.length) {
+      columns.push(h('div', null,
+        h('div', { class: 'mini-title', text: '标签分布（时长占比）' }),
+        h('div', { class: 'bar-rows' }, distribution.map(function (item) {
+          return barRow(item.label, item.share, pct(item.share) + ' · ' + fmt(item.seconds, 1) + 's', colorOf(item.label));
+        }))));
+    }
+    if (mixture.length) {
+      columns.push(h('div', null,
+        h('div', { class: 'mini-title', text: '情绪构成' }),
+        h('div', { class: 'bar-rows' }, mixture.map(function (pair) {
+          return barRow(pair[0], pair[1], pct(pair[1]), colorOf(pair[0]));
+        }))));
+    }
+    if (weights.length) {
+      columns.push(h('div', null,
+        h('div', { class: 'mini-title', text: '标签权重' }),
+        h('div', { class: 'bar-rows' }, weights.map(function (item) {
+          var known = EMOTION_COLORS[item.tag] !== undefined;
+          return barRow(item.tag, item.weight, fmt(item.weight), known ? colorOf(item.tag) : 'var(--accent)');
+        }))));
+    }
+    columns.push(h('div', null,
+      h('div', { class: 'mini-title', text: '把握' }),
+      h('dl', { class: 'kv' },
+        h('dt', null, '标签把握'),
+        h('dd', null, fmt(final.label_confidence) + '（' + stateText(final.label_state) + ' · 区分度 ' + fmt(final.label_margin) + '）'),
+        h('dt', null, '效价把握'), h('dd', null, fmt(dims.valence)),
+        h('dt', null, '唤醒把握'), h('dd', null, fmt(dims.arousal)),
+        h('dt', null, '极性分布'), h('dd', null, polarityText(final.polarities)))));
+
+    return h('section', { class: 'panel' },
+      panelHead('整体结论', final.source_kind === 'sections' ? '主导情绪按各段标签的时长占比判定' : ''),
+      h('div', { class: 'summary-top' },
+        h('div', { class: 'dominant-line' },
+          final.dominant ? pill(final.dominant) : null,
+          final.label_state === 'mixed' ? h('span', { class: 'hint', text: '两强并列' }) : null,
+          final.label_state === 'undecided' ? h('span', { class: 'hint', text: '未判定' }) : null),
+        h('h3', { class: 'summary-title', text: final.description || '—' }),
+        split.music.length ? h('div', { class: 'summary-tags' }, split.music.map(function (tag) {
+          var known = EMOTION_COLORS[tag] !== undefined;
+          return dotTag('#' + tag, known ? colorOf(tag) : 'var(--accent)');
+        })) : null,
+        split.scene.length ? h('div', { class: 'summary-tags' },
+          h('span', { class: 'hint', text: '场景' }),
+          split.scene.map(function (tag) { return dotTag(tag, 'var(--accent)'); })) : null,
+        coverage ? h('p', { class: 'summary-meta',
+          text: '音频 ' + clock(coverage.audio_duration) + ' · 覆盖 ' + clock(coverage.covered_duration) +
+            '（' + pct(coverage.coverage_ratio) + '）' }) : null,
+        final.summary ? (final.summary.length > 280
+          ? h('details', { class: 'summary-more' },
+            h('summary', null, '展开逐段结论'),
+            h('p', { class: 'summary-text', text: final.summary }))
+          : h('p', { class: 'summary-text', text: final.summary })) : null),
+      textureBlock(final.texture),
+      h('div', { class: 'summary-cols' }, columns));
+  }
+
+  function textureBlock(texture, options) {
+    if (!texture) return null;
+    options = options || {};
+    var axes = texture.axes || {};
+    var names = ['明亮度', '谐波性', '颗粒', '起音', '低频', '能量'];
+    var rows = options.axes === false ? [] : names.filter(function (name) {
+      return axes[name] !== undefined;
+    }).map(function (name) {
+      return barRow(name, axes[name], fmt(axes[name]), 'var(--accent)');
+    });
+    if (!texture.summary && !texture.signature && !rows.length) return null;
+    return h('div', { class: 'texture' },
+      h('div', { class: 'mini-title', text: '音色（描述层，不参与情绪计算）' }),
+      texture.summary ? h('p', { class: 'texture-line', text: texture.summary }) : null,
+      texture.signature ? h('p', { class: 'texture-line', text: '质地标签：' + texture.signature }) : null,
+      rows.length ? h('div', { class: 'texture-axes' }, rows) : null,
+      texture.share !== undefined ? h('p', { class: 'hint', text: '质地占比 ' + pct(texture.share) + ' 时长' }) : null);
+  }
+
+  /* ---- 时间轴 ---- */
+  function timelinePanel(sections, span) {
+    var used = [];
+    var map = h('div', { class: 'timeline' });
+    sections.forEach(function (sec) {
+      var duration = Math.max((sec.end || 0) - (sec.start || 0), 0.001);
+      var node = h('button', {
+        class: 'seg', type: 'button',
+        title: sec.title + ' · ' + clock(sec.start) + '–' + clock(sec.end) + ' · ' + sec.dominant,
+        'aria-label': sec.title + ' ' + clock(sec.start) + ' 到 ' + clock(sec.end) + '，' + sec.dominant,
+        'aria-pressed': String(state.selected === sec.index),
+        style: { flex: duration + ' 1 0', background: colorOf(sec.dominant) }
+      });
+      node.addEventListener('click', function () { selectSection(sec.index); });
+      map.appendChild(node);
+      labelNames(sec.dominant).forEach(function (name) {
+        if (used.indexOf(name) < 0) used.push(name);
+      });
+    });
+
+    var ticks = h('div', { class: 'ticks' });
+    for (var i = 0; i < 5; i++) {
+      ticks.appendChild(h('span', { style: { left: (i * 25) + '%' } }, clock(span * i / 4)));
+    }
+
+    return h('section', { class: 'panel' },
+      panelHead('歌曲地图', '色块 = 主导情绪，宽度 = 时长，点击查看该段'),
+      map, ticks,
+      used.length ? h('div', { class: 'legend' }, used.map(function (name) {
+        return h('span', { class: 'item' },
+          h('i', { class: 'swatch', style: { background: colorOf(name) } }), name);
+      })) : null);
+  }
+
+  /* ---- 曲线 ---- */
+  function curvePanel(sections, span) {
+    var charts = h('div', { class: 'charts' });
+    charts.appendChild(chartBlock(sections, span, 'valence', {
+      min: -1, max: 1, color: '#5a86b8', label: '效价', range: '-1 ~ 1', showX: false
+    }));
+    charts.appendChild(chartBlock(sections, span, 'arousal', {
+      min: 0, max: 1, color: '#c47a3a', label: '唤醒度', range: '0 ~ 1', showX: true
+    }));
+    return h('section', { class: 'panel' },
+      panelHead('情绪曲线', '按段落中点连线；两图各自独立纵轴'),
+      charts);
+  }
+
+  function chartBlock(sections, span, key, opts) {
+    var width = 960, height = 168, pad = { l: 42, r: 12, t: 16, b: 24 };
+    var innerW = width - pad.l - pad.r;
+    var innerH = height - pad.t - pad.b;
+    if (!span) span = 1;
+
+    var root = sv('svg', {
+      class: 'chart', viewBox: '0 0 ' + width + ' ' + height,
+      role: 'img', 'aria-label': opts.label + '随时间的走势'
+    });
+
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (fraction) {
+      var value = opts.min + (opts.max - opts.min) * fraction;
+      var y = pad.t + innerH * (1 - fraction);
+      root.appendChild(sv('line', { class: 'grid', x1: pad.l, y1: y, x2: width - pad.r, y2: y }));
+      root.appendChild(sv('text', { x: pad.l - 8, y: y + 3.5, 'text-anchor': 'end' }, fmt(value, 2)));
+    });
+
+    var xFor = function (t) { return pad.l + (Math.min(Math.max(t, 0), span) / span) * innerW; };
+    var yFor = function (v) {
+      var clamped = Math.min(Math.max(v, opts.min), opts.max);
+      return pad.t + innerH * (1 - (clamped - opts.min) / (opts.max - opts.min));
+    };
+
+    var points = sections.map(function (sec) {
+      return { x: xFor(((sec.start || 0) + (sec.end || 0)) / 2), y: yFor(sec[key] || 0), sec: sec };
+    });
+    if (points.length > 1) {
+      root.appendChild(sv('polyline', {
+        fill: 'none', stroke: opts.color, 'stroke-width': 2,
+        'stroke-linejoin': 'round', 'stroke-linecap': 'round',
+        'vector-effect': 'non-scaling-stroke',
+        points: points.map(function (p) { return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ')
+      }));
+    }
+    points.forEach(function (point) {
+      var circle = sv('circle', {
+        cx: point.x.toFixed(1), cy: point.y.toFixed(1), r: 3,
+        fill: opts.color, style: 'stroke:var(--panel)', 'stroke-width': 1.5
+      });
+      var title = sv('title', {});
+      title.textContent = point.sec.title + ' · ' + clock(point.sec.start) + '–' + clock(point.sec.end) +
+        ' · ' + opts.label + ' ' + fmt(point.sec[key]);
+      circle.appendChild(title);
+      root.appendChild(circle);
+    });
+
+    if (opts.showX) {
+      [0, 0.25, 0.5, 0.75, 1].forEach(function (fraction, index) {
+        var text = sv('text', {
+          x: pad.l + innerW * fraction,
+          y: height - 6,
+          'text-anchor': index === 0 ? 'start' : index === 4 ? 'end' : 'middle'
+        }, clock(span * fraction));
+        root.appendChild(text);
+      });
+    }
+
+    return h('div', null,
+      h('div', { class: 'chart-head' },
+        h('span', null, opts.label),
+        h('span', { class: 'hint', text: opts.range })),
+      root);
+  }
+
+  /* ---- 表格 ---- */
+  function tablePanel(sections) {
+    var rows = visibleSections(sections);
+    var tools = h('div', { class: 'table-tools' }, chipsBar(sections),
+      h('span', { class: 'hint', text: '共 ' + rows.length + ' / ' + sections.length + ' 段' }));
+    return h('section', { class: 'panel' },
+      panelHead('分段一览', '点击列头排序'),
+      tools,
+      sectionsTable(rows, sections.length));
+  }
+
+  function chipsBar(sections) {
+    var counts = {};
+    sections.forEach(function (item) {
+      var name = labelNames(item.dominant).join(' / ') || '未判定';
+      counts[name] = (counts[name] || 0) + 1;
+    });
+    var names = Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; });
+    var wrap = h('div', { class: 'chips' });
+    names.forEach(function (name) {
+      var active = state.filters.has(name);
+      var chip = h('button', {
+        class: 'chip', type: 'button', 'aria-pressed': String(active),
+        title: active ? '取消筛选：' + name : '只看：' + name
+      },
+        h('i', { class: 'dot', style: { background: colorOf(name) } }),
+        h('span', null, name),
+        h('span', { class: 'count', text: String(counts[name]) }));
+      chip.addEventListener('click', function () {
+        if (state.filters.has(name)) state.filters.delete(name); else state.filters.add(name);
+        render();
+      });
+      wrap.appendChild(chip);
+    });
+    if (state.filters.size) {
+      var reset = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'true', text: '清除筛选' });
+      reset.addEventListener('click', function () { state.filters = new Set(); render(); });
+      wrap.appendChild(reset);
+    }
+    return wrap;
+  }
+
+  function sortable(key, label, numeric) {
+    var sort = state.sortKey === key;
+    var th = h('th', {
+      class: numeric ? 'num' : '',
+      'aria-sort': sort ? (state.sortDir > 0 ? 'ascending' : 'descending') : 'none'
+    });
+    var button = h('button', { type: 'button' },
+      label + (sort ? (state.sortDir > 0 ? ' ↑' : ' ↓') : ''));
+    button.addEventListener('click', function () {
+      if (state.sortKey === key) state.sortDir = -state.sortDir;
+      else { state.sortKey = key; state.sortDir = 1; }
+      render();
+    });
+    th.appendChild(button);
+    return th;
+  }
+
+  function sectionsTable(rows, total) {
+    var table = h('table');
+    var colgroup = h('colgroup');
+    [56, 0, 172, 86, 84, 84, 168, 84, 88].forEach(function (width) {
+      colgroup.appendChild(h('col', width ? { style: { width: width + 'px' } } : null));
+    });
+    table.appendChild(colgroup);
+
+    var headRow = h('tr',
+      sortable('index', '#', true),
+      sortable('title', '段落', false),
+      sortable('start', '区间', false),
+      sortable('valence', '效价', true),
+      sortable('arousal', '唤醒', true),
+      sortable('energy', '能量', true),
+      sortable('dominant', '主导情绪', false),
+      sortable('confidence', '置信', true),
+      sortable('share', '占比', true));
+    table.appendChild(h('thead', null, headRow));
+
+    var body = h('tbody');
+    if (!rows.length) {
+      body.appendChild(h('tr', { class: 'empty-row' },
+        h('td', { colspan: '9', text: '没有匹配的段落，试试清除搜索或筛选。' })));
+    }
+    rows.forEach(function (item) {
+      var selected = state.selected === item.index;
+      var row = h('tr', {
+        tabindex: '0',
+        'aria-selected': String(selected),
+        onclick: function () { selectSection(item.index); },
+        onkeydown: function (event) {
+          if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSection(item.index); }
+        }
+      },
+        h('td', { class: 'num muted-cell', text: String(item.index) }),
+        h('td', { title: item.title, text: item.title }),
+        h('td', { class: 'muted-cell', text: clock(item.start) + ' – ' + clock(item.end) }),
+        h('td', { class: 'num ' + ((item.valence || 0) >= 0 ? 'pos' : 'neg'), text: signed(item.valence) }),
+        h('td', { class: 'num', text: fmt(item.arousal) }),
+        h('td', { class: 'num', text: fmt(item.energy) }),
+        h('td', null, pill(item.dominant)),
+        h('td', { class: 'num', text: fmt(item.confidence) }),
+        h('td', { class: 'num muted-cell', text: pct(item.share) }));
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    return h('div', { class: 'table-wrap' }, table);
+  }
+
+  function visibleSections(sections) {
+    var query = state.query.trim().toLowerCase();
+    var active = Array.from(state.filters);
+    var items = sections.filter(function (item) {
+      var names = labelNames(item.dominant);
+      var key = names.join(' / ') || '未判定';
+      if (active.length && active.indexOf(key) < 0) return false;
+      if (!query) return true;
+      return String(item.title || '').toLowerCase().indexOf(query) >= 0 ||
+        names.join(' ').toLowerCase().indexOf(query) >= 0;
+    });
+    return items.slice().sort(comparator);
+  }
+
+  function comparator(a, b) {
+    var key = state.sortKey;
+    var dir = state.sortDir;
+    if (key === 'title' || key === 'dominant') {
+      return String(a[key] || '').localeCompare(String(b[key] || ''), 'zh-Hans-CN') * dir;
+    }
+    return ((a[key] || 0) - (b[key] || 0)) * dir;
+  }
+
+  function selectSection(index) {
+    state.selected = index;
+    state.scrollDetail = true;
+    render();
+  }
+
+  /* ---- 详情 ---- */
+  function detailPanel(sections) {
+    var panel = h('section', { class: 'panel', id: 'detail' }, panelHead('分段详情', '点击歌曲地图或表格里的段落'));
+    if (!sections.length) return panel;
+    var target = sections.filter(function (item) { return item.index === state.selected; })[0] || sections[0];
+    if (state.selected === null) panel.appendChild(h('p', { class: 'hint', text: '未选择段落，先展示第一段。' }));
+
+    panel.appendChild(h('div', { class: 'detail-head' },
+      h('div', null,
+        h('h3', { class: 'detail-title', text: target.title }),
+        h('div', { class: 'detail-sub',
+          text: clock(target.start) + ' – ' + clock(target.end) + ' · 权重 ' + pct(target.share) +
+            ' · 置信 ' + fmt(target.confidence) })),
+      pill(target.dominant)));
+
+    var report = findReport(target);
+    if (!report) {
+      panel.appendChild(h('p', { class: 'hint', text: '该段没有对应的逐段报告数据。' }));
+      return panel;
+    }
+    panel.appendChild(kpiStrip(report, true));
+    panel.appendChild(reportBody(report, {
+      compact: true, features: target.features, energy: target.energy
+    }));
+    return panel;
+  }
+
+  function findReport(section) {
+    var reports = state.reports || {};
+    var direct = reports[String(section.index - 1)];
+    if (direct && direct.report) return direct.report;
+    var matches = Object.keys(reports).filter(function (key) {
+      return reports[key] && reports[key].title === section.title;
+    });
+    if (matches.length === 1) return reports[matches[0]].report;
+    return null;
+  }
+
+  function featureCardsBlock(features, energy) {
+    var view = Object.assign({}, features || {});
+    if (energy !== undefined && view['能量'] === undefined) view['能量'] = energy;
+    var names = Object.keys(view);
+    if (!names.length) return null;
+    return h('div', { class: 'block' },
+      h('h4', { class: 'block-title', text: '多维描述（0~1）' }),
+      h('div', { class: 'texture-axes' }, names.map(function (name) {
+        return barRow(name, view[name], fmt(view[name]),
+          name === '能量' ? '#b0722a' : 'var(--accent)');
+      })));
+  }
+
+  /* ---- 单条报告正文 ---- */
+  function reportBody(report, options) {
+    options = options || {};
+    var frag = document.createDocumentFragment();
+    var split = tagSplit(report);
+
+    frag.appendChild(h('div', { class: 'report-line' },
+      h('strong', null, report.description || report.dominant || '—'),
+      h('span', { class: 'hint',
+        text: '（' + stateText(report.label_state) + ' · 区分度 ' + fmt(report.label_margin) +
+          ' · 标签把握 ' + fmt(report.label_confidence) + '）' })));
+    append(frag, tagLine(split.music, '标签'));
+    append(frag, tagLine(split.scene, '场景'));
+    append(frag, options.features ? featureCardsBlock(options.features, options.energy) : null);
+    append(frag, textureBlock(report.texture, { axes: !options.compact }));
+
+    if ((report.label_distribution || []).length || (report.mixture || []).length) {
+      var cols = [];
+      if (report.label_distribution && report.label_distribution.length) {
+        cols.push(h('div', null,
+          h('div', { class: 'mini-title', text: '标签分布' }),
+          h('div', { class: 'bar-rows' }, report.label_distribution.map(function (item) {
+            return barRow(item.label, item.share, pct(item.share), colorOf(item.label));
+          }))));
+      }
+      if (report.mixture && report.mixture.length) {
+        cols.push(h('div', null,
+          h('div', { class: 'mini-title', text: '情绪构成' }),
+          h('div', { class: 'bar-rows' }, report.mixture.map(function (pair) {
+            return barRow(pair[0], pair[1], pct(pair[1]), colorOf(pair[0]));
+          }))));
+      }
+      frag.appendChild(h('div', { class: 'block two-col' }, cols));
+    }
+
+    if (report.descriptors && report.descriptors.length) {
+      var list = h('div', { class: 'desc-list' }, report.descriptors.map(function (item) {
+        return h('div', { class: 'desc' },
+          h('span', { class: 'desc-name', text: item.group + ' · ' + item.name }),
+          h('div', { class: 'desc-value' },
+            String(item.value),
+            item.detail ? h('span', { class: 'detail', text: item.detail }) : null));
+      }));
+      frag.appendChild(h('div', { class: 'block' },
+        h('h4', { class: 'block-title', text: '描述特征（不参与情绪计算）' }), list));
+    }
+
+    if (report.audio) frag.appendChild(audioBlock(report.audio));
+    if (report.instruments) frag.appendChild(instrumentBlock(report.instruments));
+    if (report.segments && report.segments.length) frag.appendChild(windowTable(report.segments));
+
+    var reportJson = jsonDetails(report, '该段完整字段（原始 JSON）');
+    frag.appendChild(h('div', { class: 'block' }, reportJson));
+    return frag;
+  }
+
+  function instrumentBlock(data) {
+    var items = data.instruments || [];
+    var chips = items.length ? h('div', { class: 'chips' }, items.map(function (item) {
+      return h('span', { class: 'tag', title: 'mean ' + fmt(item.mean_probability) +
+          ' / max ' + fmt(item.max_probability) + ' / support ' + pct(item.window_support) },
+        h('i', { class: 'dot', style: { background: 'var(--accent)' } }),
+        item.name + ' ' + fmt(item.confidence));
+    })) : h('p', { class: 'hint', text: '未识别到达标组合。' });
+    var extra = null;
+    if (data.status && data.status !== 'ok') {
+      extra = h('p', { class: 'hint', text: '状态：' + data.status });
+    }
+    if (data.uncertain && data.uncertain.length) {
+      extra = h('p', { class: 'hint', text: '窗口支持率不足的候选：' +
+        data.uncertain.map(function (item) {
+          return item.name + '（支持 ' + pct(item.window_support) + '）';
+        }).join('、') });
+    }
+    if (data.suppressed && data.suppressed.length) {
+      extra = h('p', { class: 'hint', text: '已过滤：' + data.suppressed.map(function (item) {
+        return item.name + '（' + item.reason + '）';
+      }).join('、') });
+    }
+    return h('div', { class: 'block' },
+      h('h4', { class: 'block-title', text: '器乐识别' }),
+      h('p', { class: 'hint', text: 'OpenMIC 20 类多标签；未列出不代表不存在；结果可通过黑白名单约束。' }),
+      chips, extra);
+  }
+
+  function audioBlock(audio) {
+    var rows = [];
+    function add(name, value) { if (value !== undefined && value !== null && value !== '') rows.push([name, value]); }
+    add('速度', fmt(audio.tempo_bpm, 0) + ' BPM' + (audio.tempo_source === 'manual' ? '（手动）' : '') +
+      (audio.tempo_detected ? ' · 自动检测 ' + fmt(audio.tempo_detected, 0) : ''));
+    add('节拍稳定度', fmt(audio.tempo_strength));
+    add('起音密度', fmt(audio.onset_rate) + ' 次/秒');
+    add('响度', fmt(audio.rms_db) + ' dBFS');
+    add('整曲动态', fmt(audio.dynamic_db) + ' dB');
+    add('段内电平跨度', fmt(audio.frame_dynamic_db) + ' dB');
+    add('频谱质心', fmt(audio.centroid_hz, 0) + ' Hz');
+    add('高频占比', pct(audio.high_ratio, 0));
+    add('低频占比', pct(audio.low_ratio, 0));
+    add('过零率', fmt(audio.zcr, 0) + ' 次/秒');
+    add('调式', audio.key
+      ? audio.key + (audio.key_source === 'manual'
+        ? '（手动，自动判定 ' + (audio.key_detected || '—') + '）' : '')
+      : '—');
+    add('调式明确度', fmt(audio.mode_strength) + (audio.key_source === 'manual'
+      ? '（检测值 ' + fmt(audio.mode_strength_detected) + '）' : ''));
+    add('音频格式', [audio.container, audio.codec].filter(Boolean).join(' '));
+    add('分析区间', clock(audio.segment_start) + ' – ' + clock(audio.segment_end));
+    add('采样率', fmt(audio.sample_rate, 0) + ' Hz → ' + fmt(audio.analysis_rate, 0) + ' Hz');
+
+    var block = h('div', { class: 'block' },
+      h('h4', { class: 'block-title', text: '音频特征' }),
+      h('dl', { class: 'kv' }, rows.map(function (pair) {
+        return [h('dt', null, pair[0]), h('dd', null, String(pair[1]))];
+      })));
+    if (audio.cues && audio.cues.length) {
+      block.appendChild(h('div', { class: 'chips', style: { marginTop: '10px' } }, audio.cues.map(function (cue) {
+        return h('span', { class: 'tag', title: cue.value },
+          h('i', { class: 'dot', style: { background: 'var(--accent)' } }),
+          cue.name + ' ' + cue.effect);
+      })));
+    }
+    return block;
+  }
+
+  function windowTable(segments) {
+    var table = h('table', { style: { minWidth: '620px' } },
+      h('thead', null, h('tr', null,
+        h('th', null, h('span', { class: 'th-label', text: '区间' })),
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '效价' })),
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '唤醒' })),
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '能量' })),
+        h('th', null, h('span', { class: 'th-label', text: '主导情绪' })))),
+      h('tbody', null, segments.map(function (item) {
+        return h('tr', null,
+          h('td', { class: 'muted-cell', text: clock(item.start) + ' – ' + clock(item.end) }),
+          h('td', { class: 'num ' + ((item.valence || 0) >= 0 ? 'pos' : 'neg'), text: signed(item.valence) }),
+          h('td', { class: 'num', text: fmt(item.arousal) }),
+          h('td', { class: 'num', text: fmt(item.energy) }),
+          h('td', null, pill(item.dominant)));
+      })));
+    return h('div', { class: 'block' },
+      h('h4', { class: 'block-title', text: '等分窗口情绪' }),
+      h('div', { class: 'table-wrap', style: { maxHeight: 'none' } }, table));
+  }
+
+  /* ---- 覆盖口径 ---- */
+  function coveragePanel(coverage) {
+    if (!coverage) return null;
+    var overlaps = coverage.overlaps || [];
+    var gaps = coverage.gaps || [];
+    var ratioValue = coverage.coverage_ratio === undefined ? 1 : coverage.coverage_ratio;
+
+    // 干净的分段（严格分区）也要出现：README 承诺"严格分区时显示覆盖率 100%"，
+    // 之前整块面板被隐藏，反而看不到口径。
+    var body = [h('p', { class: 'hint',
+      text: '覆盖率 ' + pct(ratioValue) +
+        ' · 覆盖 ' + fmt(coverage.covered_duration) + ' 秒 / 标注范围 ' +
+        fmt(coverage.span_duration) + ' 秒' })];
+    if (!overlaps.length && !gaps.length) {
+      body.push(h('p', { class: 'hint', text: '无重叠、无空隙。' }));
+    }
+    if (overlaps.length) {
+      body.push(h('p', { class: 'hint', text: '重叠区间（综合结论已按时间轴覆盖加权）' }));
+      overlaps.forEach(function (item) {
+        body.push(h('div', { class: 'hint' },
+          (item.between || []).join(' ↔ ') + ' · ' + clock(item.start) + '–' + clock(item.end) +
+            ' · ' + fmt(item.duration) + ' 秒'));
+      });
+    }
+    if (gaps.length) {
+      body.push(h('p', { class: 'hint', text: '未被覆盖的区间' }));
+      gaps.forEach(function (item) {
+        body.push(h('div', { class: 'hint' },
+          clock(item.start) + '–' + clock(item.end) + ' · ' + fmt(item.duration) + ' 秒'));
+      });
+    }
+    if (coverage.out_of_order) body.push(h('p', { class: 'hint', text: '分段未按时间顺序书写，跨段走向已按时间重排。' }));
+    if (ratioValue < 0.999) body.push(h('p', { class: 'hint', text: '分段只覆盖 ' + pct(ratioValue) + ' 的时长。' }));
+    return h('section', { class: 'panel' },
+      panelHead('覆盖口径', '分段没有铺满整首时，综合结论按已覆盖部分计算'),
+      body);
+  }
+
+  /* ---- 单曲 / 列表 ---- */
+  function renderSingle(report, frag) {
+    frag.appendChild(h('section', { class: 'panel' },
+      h('div', { class: 'single-head' },
+        h('div', null,
+          h('h2', { class: 'single-title', text: report.title || '未命名' }),
+          h('p', { class: 'single-sub', text: [report.source, report.source_kind].filter(Boolean).join(' · ') })),
+        h('span', { class: 'spacer' }),
+        state.fromList ? h('button', {
+          class: 'btn', type: 'button', text: '返回列表',
+          onclick: function () { state.mode = 'list'; state.doc = state.listItems || []; state.fromList = false; render(); }
+        }) : null,
+        h('button', {
+          class: 'btn ghost', type: 'button', text: '打开别的文件',
+          onclick: function () { $('#file').click(); }
+        }))));
+    frag.appendChild(kpiStrip(report));
+    frag.appendChild(h('section', { class: 'panel' }, reportBody(report)));
+    frag.appendChild(rawPanel(report, '原始 JSON（完整报告）'));
+  }
+
+  function renderList(items, frag) {
+    state.listItems = items;
+    var table = h('table', { style: { minWidth: '720px' } },
+      h('thead', null, h('tr', null,
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '#' })),
+        h('th', null, h('span', { class: 'th-label', text: '标题' })),
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '效价' })),
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '唤醒' })),
+        h('th', null, h('span', { class: 'th-label', text: '主导情绪' })),
+        h('th', { class: 'num' }, h('span', { class: 'th-label', text: '置信' })),
+        h('th', null, h('span', { class: 'th-label', text: '标签' })))),
+      h('tbody', null, items.map(function (item, index) {
+        var row = h('tr', {
+          tabindex: '0',
+          onclick: function () { openSingle(item); },
+          onkeydown: function (event) {
+            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openSingle(item); }
+          }
+        },
+          h('td', { class: 'num muted-cell', text: String(index + 1) }),
+          h('td', { title: item.title, text: item.title || '—' }),
+          h('td', { class: 'num ' + ((item.valence || 0) >= 0 ? 'pos' : 'neg'), text: signed(item.valence) }),
+          h('td', { class: 'num', text: fmt(item.arousal) }),
+          h('td', null, pill(item.dominant)),
+          h('td', { class: 'num', text: fmt(item.confidence) }),
+          h('td', { class: 'muted-cell', text: (item.tags || []).join(' · ') }));
+        return row;
+      })));
+    frag.appendChild(h('section', { class: 'panel' },
+      panelHead('报告列表', '共 ' + items.length + ' 条 · 点击一行查看完整报告'),
+      h('div', { class: 'table-wrap' }, table)));
+    frag.appendChild(rawPanel(items, '原始 JSON（数组）'));
+  }
+
+  function openSingle(item) {
+    state.doc = item;
+    state.mode = 'single';
+    state.fromList = true;
+    state.selected = null;
+    $('#meta').textContent = '单曲报告 · ' + (item.title || '未命名');
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ---- 原始 JSON ---- */
+  function rawPanel(data, title) {
+    var body = h('div', { class: 'raw-body json' });
+    var summary = h('summary', null,
+      h('span', null, title),
+      h('span', { class: 'spacer' }),
+      h('button', {
+        class: 'btn small ghost', type: 'button', text: '复制 JSON',
+        onclick: function (event) { event.preventDefault(); event.stopPropagation(); copyText(JSON.stringify(data, null, 2), event.currentTarget); }
+      }),
+      h('button', {
+        class: 'btn small ghost', type: 'button', text: '下载',
+        onclick: function (event) {
+          event.preventDefault(); event.stopPropagation();
+          downloadJson(data);
+        }
+      }));
+    var details = h('details', { class: 'panel raw' }, summary, body);
+    var built = false;
+    details.addEventListener('toggle', function () {
+      if (!details.open || built) return;
+      built = true;
+      body.appendChild(jsonTree(data));
+    });
+    return details;
+  }
+
+  function jsonDetails(data, title) {
+    var body = h('div', { class: 'raw-body json' });
+    var details = h('details', null,
+      h('summary', { class: 'sub-title', text: title }), body);
+    var built = false;
+    details.addEventListener('toggle', function () {
+      if (!details.open || built) return;
+      built = true;
+      body.appendChild(jsonTree(data));
+    });
+    return details;
+  }
+
+  function jsonTree(value, depth) {
+    depth = depth || 0;
+    if (value === null) return h('span', { class: 'z', text: 'null' });
+    var type = typeof value;
+    if (type === 'number') return h('span', { class: 'n', text: String(value) });
+    if (type === 'boolean') return h('span', { class: 'b', text: String(value) });
+    if (type === 'string') return h('span', { class: 's', text: JSON.stringify(value) });
+    if (Array.isArray(value)) {
+      if (!value.length) return h('span', { class: 'z', text: '[]' });
+      if (value.every(function (item) { return item === null || typeof item !== 'object'; })) {
+        return h('span', null, '[',
+          value.map(function (item, index) {
+            return [index ? ', ' : '', jsonTree(item, depth + 1)];
+          }), ']');
+      }
+      return h('details', { open: depth < 1 },
+        h('summary', null, h('span', { class: 'k', text: 'Array(' + value.length + ')' })),
+        h('div', { style: { paddingLeft: '14px', borderLeft: '1px dashed var(--line)' } },
+          value.map(function (item, index) {
+            return h('div', null, h('span', { class: 'k', text: index + ': ' }), jsonTree(item, depth + 1));
+          })));
+    }
+    if (type === 'object') {
+      var keys = Object.keys(value);
+      if (!keys.length) return h('span', { class: 'z', text: '{}' });
+      return h('details', { open: depth < 1 },
+        h('summary', null, h('span', { class: 'k', text: '{ ' + keys.length + ' 个字段 }' })),
+        h('div', { style: { paddingLeft: '14px', borderLeft: '1px dashed var(--line)' } },
+          keys.map(function (key) {
+            return h('div', null, h('span', { class: 'k', text: key + ': ' }), jsonTree(value[key], depth + 1));
+          })));
+    }
+    return h('span', null, String(value));
+  }
+
+  function downloadJson(data) {
+    var name = (state.name || 'report').replace(/\.[^.]+$/, '') || 'report';
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var link = h('a', { href: url, download: name + '.json' });
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function copyText(text, button) {
+    var old = button ? button.textContent : '';
+    var done = function () {
+      if (!button) return;
+      button.textContent = '已复制';
+      setTimeout(function () { button.textContent = old; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+    } else {
+      fallbackCopy(text);
+      done();
+    }
+  }
+
+  function fallbackCopy(text) {
+    var area = h('textarea', { style: { position: 'fixed', left: '-9999px' } });
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); } catch (error) { /* 忽略 */ }
+    document.body.removeChild(area);
+  }
+
+  /* ---------------------------------------------------------------- 交互 */
+  function setupTheme() {
+    var stored = null;
+    try { stored = localStorage.getItem('mood-viewer-theme'); } catch (error) { stored = null; }
+    var params = new URLSearchParams(window.location.search);
+    var requested = params.get('theme');
+    if (requested === 'dark' || requested === 'light') {
+      state.theme = requested;
+    } else {
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      state.theme = stored || (prefersDark ? 'dark' : 'light');
+    }
+    applyTheme();
+  }
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', state.theme);
+    try { localStorage.setItem('mood-viewer-theme', state.theme); } catch (error) { /* 忽略 */ }
+  }
+
+  function setupDrop() {
+    ['dragenter', 'dragover'].forEach(function (name) {
+      document.addEventListener(name, function (event) {
+        event.preventDefault();
+        var drop = $('#drop');
+        if (drop) drop.classList.add('hover');
+      });
+    });
+    ['dragleave', 'drop'].forEach(function (name) {
+      document.addEventListener(name, function (event) {
+        event.preventDefault();
+        var drop = $('#drop');
+        if (drop) drop.classList.remove('hover');
+      });
+    });
+    document.addEventListener('drop', function (event) {
+      var file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+      if (file) readFile(file);
+    });
+    document.addEventListener('paste', function (event) {
+      var text = event.clipboardData && event.clipboardData.getData('text');
+      if (!text) return;
+      try { show(JSON.parse(text), '粘贴的 JSON'); } catch (error) { /* 不是 JSON，忽略 */ }
+    });
+    document.addEventListener('click', function (event) {
+      if (event.target && event.target.closest && event.target.closest('#drop')) $('#file').click();
+    });
+  }
+
+  function setupUrlSource() {
+    var params = new URLSearchParams(window.location.search);
+    var src = params.get('src');
+    if (!src) return;
+    fetch(src).then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response.json();
+    }).then(function (data) {
+      show(data, src.split('/').pop());
+    }).catch(function (error) {
+      showError('无法读取 ' + src + '：' + error.message +
+        '（file:// 下浏览器不允许读取本地文件，请改用「打开 JSON」或在本地服务器下打开）');
+    });
+  }
+
+  function boot() {
+    setupTheme();
+    setupDrop();
+    $('#file').addEventListener('change', function (event) {
+      var file = event.target.files && event.target.files[0];
+      if (file) readFile(file);
+      event.target.value = '';
+    });
+    $('#theme').addEventListener('click', function () {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+    });
+    $('#search').addEventListener('input', function (event) {
+      state.query = event.target.value || '';
+      if (state.mode === 'sections') render();
+    });
+    if (window.__MOOD_DATA__) {
+      try { show(window.__MOOD_DATA__, '嵌入数据'); } catch (error) { showError(error.message); }
+    } else {
+      render();
+    }
+    setupUrlSource();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
