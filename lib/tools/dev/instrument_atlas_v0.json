@@ -1,0 +1,87 @@
+{
+  "version": "0.1-draft",
+  "status": "needs-human-review",
+  "notes": [
+    "器乐新思路独立分叉的人工 perceptual atlas 模板；当前字段是草稿，需要人工按实际听感补充和校正。",
+    "不接入生产推理；不用于训练；benchmark v1 不作为本文件依据。",
+    "每个字段回答的是人耳证据、反例、失败模式和验收 hard case，而不是模型输出解释。"
+  ],
+  "clusters": {
+    "keyboard_mallet": {
+      "members": ["piano", "organ", "accordion", "mallet_percussion"],
+      "human_trigger": "待人工确认：受击/键盘/持续音色中，哪些听感线索让人首先归到这一簇？",
+      "minimal_acoustic_cues": {
+        "piano": ["待确认：击弦起音、琴体共鸣、低中频衰减包络、谐波结构"],
+        "organ": ["待确认：持续稳定、气流/簧片感、低频持续共鸣、较少瞬态"],
+        "accordion": ["待确认：簧片振动、持续吸气/风箱感、明亮中高频"],
+        "mallet_percussion": ["待确认：短促木质/金属击奏、快速衰减、清晰起音、余音长度"]
+      },
+      "anti_examples": {
+        "piano": ["待确认：harp/harmonica/mallet 被误听为 piano 的具体样本"],
+        "organ": ["待确认：持续弦乐/pad/风琴类合成音色"],
+        "accordion": ["待确认：harmonica/pipe organ/合成簧片"],
+        "mallet_percussion": ["待确认：piano 高音区、plucked 短音、synth mallet"]
+      },
+      "confusion_cluster": ["piano", "organ", "accordion", "mallet_percussion"],
+      "domain_fragility": {
+        "fsd50k_eval": "待确认：FSD 真实录音中的误报簇",
+        "slakh2100": "待确认：合成器/mallet 模拟导致的跨族混淆",
+        "openmic_val": "待确认：OpenMIC 内部近亲混淆程度"
+      },
+      "failure_signature": {
+        "piano": "待确认：高置信 FP 还是低置信 FN？",
+        "organ": "待确认",
+        "accordion": "待确认",
+        "mallet_percussion": "待确认"
+      },
+      "decision_rule": {
+        "resolved": "待人工定义：哪些 cues 同时成立才允许输出叶类？",
+        "family_only": "待人工定义：何时只输出 keyboard_mallet 残余组？",
+        "ambiguous": "待人工定义：何时输出 {accordion, mallet_percussion} 残余？",
+        "reject": "待人工定义：何时必须 needs_review / leak_suspect？"
+      },
+      "acceptance_test": [
+        "待人工补充：piano/mallet/accordion 高置信误报 hard cases",
+        "待人工补充：真实 but rare organ/accordion 样本，避免误降级"
+      ]
+    },
+    "plucked_strings": {
+      "members": ["guitar", "banjo", "mandolin", "ukulele"],
+      "human_trigger": "待人工确认：拨弦起音、琴体共鸣、衰减和音域线索",
+      "minimal_acoustic_cues": {
+        "guitar": ["待确认：拨弦起音、琴体共鸣、中低频衰减"],
+        "banjo": ["待确认：膜共鸣、明亮拨弦、快速衰减"],
+        "mandolin": ["待确认：双弦/快速拨弦、明亮中高频、短衰减"],
+        "ukulele": ["待确认：高音域、短弦、轻快拨弦"]
+      },
+      "anti_examples": {
+        "guitar": ["待确认：banjo/mandolin/ukulele 以及 synth pluck"],
+        "banjo": ["待确认：mandolin/ukulele/明亮 guitar"],
+        "mandolin": ["待确认：ukulele/banjo/guitar 高音区"],
+        "ukulele": ["待确认：mandolin/mandolin-like synth"]
+      },
+      "confusion_cluster": ["guitar", "banjo", "mandolin", "ukulele"],
+      "domain_fragility": {
+        "fsd50k_dev": "当前 dev 只有 guitar 可验证；banjo/mandolin/ukulele 支持不足，需要新增校准样本",
+        "fsd50k_eval": "待确认",
+        "slakh2100": "待确认：synth pluck 和 MIDI 映射误差"
+      },
+      "failure_signature": {
+        "guitar": "待确认：FSD dev 中 guitar precision 较低",
+        "banjo": "待确认",
+        "mandolin": "待确认",
+        "ukulele": "待确认"
+      },
+      "decision_rule": {
+        "resolved": "待人工定义",
+        "family_only": "待人工定义",
+        "ambiguous": "待人工定义",
+        "reject": "待人工定义"
+      },
+      "acceptance_test": [
+        "待人工补充：guitar/banjo/mandolin/ukulele 各至少 20 个外部样本",
+        "待人工补充：synth pluck 和 sampled guitar 的 hard cases"
+      ]
+    }
+  }
+}
