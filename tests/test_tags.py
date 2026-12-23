@@ -229,7 +229,7 @@ def _pair_audio():
 
 class VersionTest(unittest.TestCase):
     def test_version_is_initial_release(self):
-        self.assertEqual(mood.__version__, "3.5.1")
+        self.assertEqual(mood.__version__, "3.5.2")
 
     def test_report_json_carries_version(self):
         data = report_mod.to_dict(analyze_audio(HAPPY), HAPPY)
@@ -243,7 +243,7 @@ class VersionTest(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 cli.main(["--version"])
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("3.5.1", stdout.getvalue())
+        self.assertIn("3.5.2", stdout.getvalue())
 
 
 if __name__ == "__main__":

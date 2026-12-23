@@ -2,6 +2,20 @@
 
 版本号从 **1.0.0** 开始记录；此前的内部迭代不计入版本号，也不写入本日志。
 
+## [3.5.2] - 2026-12-23
+
+### 新增（回归测试性能优化）
+
+- 新增 `dev/run_unittest_parallel.py`：
+  - 按 `tests/test_*.py` 模块并行；
+  - `unittest` 层 395.8s → **130.0s**；
+- `examples/run_examples.py` 新增 `--jobs`：
+  - 无依赖示例并行，保留 10→23、17→27、14→32/33 依赖链；
+  - examples 层 131.1s → **83.8s**；
+- `dev/run_checks.py` 新增 `--jobs`（默认最多 4，`--jobs 1` 串行回退）；
+- 完整六层回归 569s → **238s**（4 核实测），全部通过：562 unittest、37 examples、viewer/editor/player/GUI，6/6；
+- 版本 3.5.2，测试数不变 562。
+
 ## [3.5.1] - 2026-12-23
 
 ### 新增（features-v2 全流程验证）

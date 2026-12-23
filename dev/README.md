@@ -10,16 +10,17 @@
 
 ```bash
 python dev/run_checks.py                  # 单元测试 → 37 条示例 → viewer 冒烟 → 编辑器冒烟 → 播放器冒烟 → GUI 冒烟
+python dev/run_checks.py --jobs 4         # unittest/examples 模块级并行（默认最多 4）
+python dev/run_checks.py --jobs 1         # 串行回退
 python dev/run_checks.py --only viewer,editor,player,gui   # 只复跑某几层（逗号分隔）
 ```
 
-逐层打印结果与耗时，失败时打印该层的输出尾部并返回退出码 1。没有 Node.js 时 viewer / editor / player 记 SKIP，
-没有 PyQt5 时 gui 层记 SKIP，都不算失败但会在汇总里写明。
+逐层打印结果与耗时，失败时打印该层的输出尾部并返回退出码 1。默认对 `unittest` 按测试模块、对 `examples` 按无依赖示例并行（依赖链 10→23、17→27、14→32/33 自动保持顺序）；`--jobs 1` 可回退旧串行行为。没有 Node.js 时 viewer / editor / player 记 SKIP，没有 PyQt5 时 gui 层记 SKIP，都不算失败但会在汇总里写明。
 
 | 测试层 | 跑什么 | 覆盖 |
 | --- | --- | --- |
-| `unittest` | `python -m unittest discover -s tests -t .` | 557 项：分析、解析、分段、CLI、库模式…… |
-| `examples` | `python examples/run_examples.py` | 37 条真实命令 + 产物断言（含 1 条预期失败） |
+| `unittest` | `python dev/run_unittest_parallel.py --jobs 4` | 562 项：分析、解析、分段、CLI、库模式…… |
+| `examples` | `python examples/run_examples.py --jobs 4` | 37 条真实命令 + 产物断言（含 1 条预期失败） |
 | `viewer` | `node dev/viewer_smoke.js result3.json` | 查看器在最小 DOM 里渲染真实产物 |
 | `editor` | `node dev/sections_editor_smoke.js` | 编辑器 `#core` 纯逻辑 + 静态检查，116 项 |
 | `player` | `node dev/player_smoke.js result3.json` | 播放器 `#core` 纯逻辑 + 静态检查，78 项 |
@@ -29,7 +30,8 @@ python dev/run_checks.py --only viewer,editor,player,gui   # 只复跑某几层�
 
 | 文件 | 干什么 | 谁在用 |
 | --- | --- | --- |
-| `run_checks.py` | 上面那个总入口 | 开发时手动跑 / 交付前自查 |
+| `run_checks.py` | 上面那个总入口（支持 `--jobs` 并行） | 开发时手动跑 / 交付前自查 |
+| `run_unittest_parallel.py` | 按 `tests/test_*.py` 模块并行运行 unittest，汇总测试数 | `run_checks.py` / 手动 |
 | `viewer_smoke.js` | `lib/tools/viewer.html` 的冒烟测试（最小 DOM 环境，不启动浏览器） | `run_checks.py` / 手动 |
 | `sections_editor_smoke.js` | 分段编辑器的冒烟测试（把 `#core` 纯逻辑取出来跑） | `run_checks.py` / 手动 |
 | `player_smoke.js` | 跟播播放器的冒烟测试（`#core` 的区间/文档/当前段/空隙逻辑 + 静态检查） | `run_checks.py` / 手动 |

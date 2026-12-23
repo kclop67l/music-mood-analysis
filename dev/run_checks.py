@@ -114,6 +114,8 @@ def main(argv=None):
     parser.add_argument("--only", default=None,
                         help="只跑某几层，逗号分隔：unittest,examples,viewer,editor,player,gui")
     parser.add_argument("--quiet", action="store_true", help="失败时不打印输出尾部")
+    parser.add_argument("--jobs", type=int, default=max(1, min(4, os.cpu_count() or 1)),
+                        help="unittest/examples 的并行进程数（1=串行，默认最多 4）")
     args = parser.parse_args(argv)
 
     wanted = None
@@ -128,7 +130,14 @@ def main(argv=None):
     rows = []
     failures = 0
     started_all = time.time()
-    for check in selected:
+    for original in selected:
+        check = dict(original)
+        if check["id"] == "unittest":
+            check["cmd"] = [PY, "dev/run_unittest_parallel.py",
+                            "--jobs", str(max(1, args.jobs))]
+        elif check["id"] == "examples":
+            check["cmd"] = [PY, "examples/run_examples.py",
+                            "--jobs", str(max(1, args.jobs))]
         print("▶ %s …" % check["title"], flush=True)
         status, elapsed, note = run_one(check, args.quiet)
         if status == "FAIL" or status == "TIMEOUT":

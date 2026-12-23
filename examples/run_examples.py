@@ -8,6 +8,8 @@
 失败的会写明原因；`examples/README.md` 里有人读版的目录与预期。
 """
 
+import argparse
+import concurrent.futures
 import gzip
 import json
 import os
@@ -467,9 +469,55 @@ CASES = [
 ]
 
 
+DEPENDENCIES = {
+    "23-tag-audit": ["10-struct"],
+    "27-library-from-index": ["17-library"],
+    "32-compact-json": ["14-struct-whole"],
+    "33-compact-gzip": ["14-struct-whole"],
+}
+
+
+def run_case(case):
+    started = time.time()
+    command = [PY] + case["cmd"]
+    try:
+        result = subprocess.run(
+            command, cwd=ROOT, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=600,
+        )
+    except subprocess.TimeoutExpired:
+        return {"id": case["id"], "title": case["title"], "status": "TIMEOUT",
+                "seconds": 600.0, "problems": ["超过 600 秒"]}
+    elapsed = time.time() - started
+    problems = []
+    if case.get("expect_fail"):
+        if result.returncode == 0:
+            problems.append("预期失败，但命令成功了")
+    elif result.returncode != 0:
+        problems.append("退出码 %d" % result.returncode)
+    try:
+        case["check"](Context(result), problems)
+    except Exception as error:  # noqa: BLE001 - 断言失败要如实记下来
+        problems.append("%s: %s" % (type(error).__name__, error))
+    log_path = os.path.join(OUTPUT, "%s.log" % case["id"])
+    with open(log_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("$ %s\n\n[exit] %d\n\n[stdout]\n%s\n[stderr]\n%s\n" % (
+            " ".join(case["cmd"]), result.returncode, result.stdout, result.stderr))
+    return {
+        "id": case["id"], "title": case["title"],
+        "status": "PASS" if not problems else "FAIL",
+        "seconds": round(elapsed, 2), "problems": problems,
+        "command": " ".join(case["cmd"]),
+    }
+
+
 def main(argv=None):
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if "--keep" not in argv and os.path.isdir(OUTPUT):
+    parser = argparse.ArgumentParser(description="并行运行 examples/ 下的示例")
+    parser.add_argument("--keep", action="store_true")
+    parser.add_argument("--jobs", type=int,
+                        default=max(1, min(4, os.cpu_count() or 1)))
+    args = parser.parse_args(argv)
+    if not args.keep and os.path.isdir(OUTPUT):
         shutil.rmtree(OUTPUT)
     os.makedirs(OUTPUT, exist_ok=True)
 
@@ -481,48 +529,25 @@ def main(argv=None):
         print("素材生成失败：\n%s" % (assets.stderr or assets.stdout))
         return 1
 
-    rows = []
-    failures = 0
-    for case in CASES:
-        started = time.time()
-        command = [PY] + case["cmd"]
-        try:
-            result = subprocess.run(
-                command, cwd=ROOT, capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=600,
-            )
-        except subprocess.TimeoutExpired:
-            rows.append({"id": case["id"], "title": case["title"], "status": "TIMEOUT",
-                         "seconds": 600.0, "problems": ["超过 600 秒"]})
-            failures += 1
-            continue
-        elapsed = time.time() - started
-
-        problems = []
-        failed_as_expected = bool(case.get("expect_fail")) and result.returncode != 0
-        if case.get("expect_fail"):
-            if result.returncode == 0:
-                problems.append("预期失败，但命令成功了")
-        elif result.returncode != 0:
-            problems.append("退出码 %d" % result.returncode)
-        try:
-            case["check"](Context(result), problems)
-        except Exception as error:  # noqa: BLE001 - 断言失败要如实记下来
-            problems.append("%s: %s" % (type(error).__name__, error))
-
-        log_path = os.path.join(OUTPUT, "%s.log" % case["id"])
-        with open(log_path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("$ %s\n\n[exit] %d\n\n[stdout]\n%s\n[stderr]\n%s\n" % (
-                " ".join(case["cmd"]), result.returncode, result.stdout, result.stderr))
-
-        status = "PASS" if not problems else "FAIL"
-        if problems:
-            failures += 1
-        rows.append({
-            "id": case["id"], "title": case["title"], "status": status,
-            "seconds": round(elapsed, 2), "problems": problems,
-            "command": " ".join(case["cmd"]),
-        })
+    if args.jobs <= 1:
+        rows = [run_case(case) for case in CASES]
+    else:
+        by_id = {case["id"]: case for case in CASES}
+        pending = dict(by_id)
+        results = {}
+        with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            while pending:
+                ready = [case for case in pending.values()
+                         if all(dep in results for dep in DEPENDENCIES.get(case["id"], []))]
+                if not ready:
+                    raise RuntimeError("examples 依赖关系存在环或缺失")
+                futures = {pool.submit(run_case, case): case for case in ready}
+                for future in concurrent.futures.as_completed(futures):
+                    row = future.result()
+                    results[row["id"]] = row
+                    pending.pop(row["id"])
+        rows = [results[case["id"]] for case in CASES]
+    failures = sum(1 for row in rows if row["status"] != "PASS")
 
     width = max([len("示例")] + [len(row["title"]) for row in rows])
     print("\n%-20s %-*s %-6s %7s" % ("编号", width, "示例", "结果", "耗时"))
