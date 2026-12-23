@@ -2,6 +2,22 @@
 
 版本号从 **1.0.0** 开始记录；此前的内部迭代不计入版本号，也不写入本日志。
 
+## [3.3.4] - 2026-12-23
+
+### 新增（FSD50K dev 外部校准与冻结验收）
+
+- 新增 `instrument_external_calibration.py`：
+  - 读取 FSD50K dev 校准集 300 clips；
+  - 拟合温度缩放 `T=3.90` 与 10 个 FSD 可映射类别阈值；
+  - dev baseline micro-F1 0.2896 → calibrated 0.3333；
+- 新增 `instrument_external_calibration_eval.py`：
+  - 在冻结 benchmark v1 上验收校准；
+  - FSD50K micro-F1 0.3172 → 0.3100（−0.0072）；
+  - Slakh2100 micro-F1 0.3822 → 0.3182（−0.0640）；
+  - 仅 FSD precision 从 0.2110 提升到 0.2267，但 recall 从 0.6388 降至 0.4900；
+- 结论：校准 v1 存在 dev 过拟合/域偏移，**不写入生产模型**；保留 `calibration_v1.json` 作为失败基线；
+- 测试新增 2 项，unittest 558 → **560**；版本 3.3.4。
+
 ## [3.3.3] - 2026-12-23
 
 ### 新增（外部标签核查与独立校准集准备）

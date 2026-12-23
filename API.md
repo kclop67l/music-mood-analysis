@@ -1,6 +1,6 @@
 # API 参考 · Python 库接口
 
-> 基线 **3.3.3**（`mood.__version__`）。核心包在 `lib/mood/`，工具函数在 `lib/tools/`，
+> 基线 **3.3.4**（`mood.__version__`）。核心包在 `lib/mood/`，工具函数在 `lib/tools/`，
 > 测试/示例用的合成器在 `lib/tools/dev/synth.py`。
 > 命令行用法见 [README.md](README.md)；本文只讲 `import` 之后能调什么、返回什么。
 
@@ -204,6 +204,8 @@ print(report.dominant, report.valence)
 | `tools.dev.instrument_descriptor_seeds` | 多随机种子基线/描述轴对比；CLI：`--manifest`、`--features`、`--out`、`--seeds`、`--epochs`、`--hidden` |
 | `tools.dev.instrument_external_audit` | MTG 弱标签外部域诊断与长音频窗口一致性；`load_tag_map`、`load_audio_index`；CLI：`--meta`、`--audio-dir`、`--out`、`--limit`、`--seconds`、`--seed`、`--min-confidence`、`--min-window-support` |
 | `tools.dev.instrument_external_download` | `plan_ranges(total_size, chunk_size, threads)`、`safe_join(base_dir, relative_path)`、`probe(url, timeout)`、`download_one(url, target, threads=4, chunk_size=1048576, timeout=60, retries=3, overwrite=False, quiet=False, probe_result=None)`、`load_tasks(manifest, out_dir, url_template=None, limit=0)`；CLI：`--manifest`、`--out-dir`、`--url-template`、`--threads`、`--file-workers`、`--chunk-size`、`--timeout`、`--retries`、`--limit`、`--overwrite`、`--quiet`；Range 可用时单文件分块多线程、文件顺序；Range 不可用时多文件线程回退；输出进度 |
+| `tools.dev.instrument_external_calibration` | `logit`、`sigmoid`、`calibrate_probability`、`load_dev_manifest`、`build_probability_cache`、`masked_bce`、`choose_threshold`、`score_items`；在 FSD50K dev 上拟合温度与每类阈值，输出 `calibration_v1.json/.txt` |
+| `tools.dev.instrument_external_calibration_eval` | `predict_file`、`evaluate_with_calibration`；在冻结 benchmark v1 上验收校准参数，输出 `instrument_external_calibration_eval.json/.txt` |
 | `tools.dev.instrument_external_error_analysis` | `analyze_dataset(details, metric, mask_classes, limit=8)`；CLI：`--input`、`--out`；错误分析、FP/FN 类别排行、置信度对比、标签审计 |
 | `tools.dev.instrument_external_benchmark` | `midi_programs(path)`、`map_midi_programs(programs)`、`load_fsd_labels(path)`、`load_slakh_expected(base_dir)`、`evaluate(rows, classes, mask_classes)`；CLI：`--fsd-dir`、`--fsd-labels`、`--slakh-dir`、`--model`、`--out`、`--slakh-seconds`、`--fsd-limit`、`--slakh-limit`；FSD50K/Slakh 外部 benchmark |
 | `tools.dev.instrument_external_subset` | `read_fsd50k(eval_csv, metadata_csv=None, split="eval")`、`read_slakh(metadata_dir, include_stems=False, include_midi=True)`、`map_labels(labels)`、`select_balanced(rows, field, max_total, max_per_class, seed=42)`、`write_manifest(rows, path)`；CLI：`--fsd-eval-csv`、`--fsd-metadata-csv`、`--fsd-split`、`--slakh-metadata-dir`、`--out-dir`、`--fsd-max-total`、`--fsd-max-per-class`、`--slakh-max-tracks`、`--slakh-include-stems`、`--slakh-no-midi`、`--slakh-mb-per-track`、`--slakh-stems-mb-per-track`、`--seed`；Slakh 默认 mix+MIDI+metadata，不含 stems；只生成目标类清单，不下载音频 |
@@ -279,5 +281,5 @@ print(r2.audio["tempo_source"], r2.audio["key_source"])     # manual manual
 - 默认数据路径依赖项目根：`tools.dev.corpus_audit` 默认读 `<根>/data/corpus/seed_queries_v2.csv`，
   `tools.dev.make_demo_audio` 固定写 `<根>/data/...`；纯函数调用时显式传路径即可绕开。
 - 版本号唯一来源：`lib/mood/version.py` → `mood.__version__`；报告/文档顶层都带 `version`。
-- 测试：`python -m unittest discover -s tests -t .`（558 项，其中直接调用本文多数函数）；
+- 测试：`python -m unittest discover -s tests -t .`（560 项，其中直接调用本文多数函数）；
   一条命令跑全部：`python dev/run_checks.py`。

@@ -5,6 +5,8 @@ import unittest
 from tools.dev import instrument_external_audit
 from tools.dev import instrument_external_benchmark as benchmark
 from tools.dev import instrument_external_error_analysis as error_analysis
+from tools.dev import instrument_external_calibration as calibration
+from tools.dev import instrument_external_calibration_eval as calibration_eval
 
 
 class InstrumentExternalAuditTests(unittest.TestCase):
@@ -56,6 +58,21 @@ class InstrumentExternalAuditTests(unittest.TestCase):
         self.assertEqual(result["confidence"]["mean_true_positive"], 0.9)
         self.assertAlmostEqual(result["confidence"]["mean_false_positive"],
                                (0.7 + 0.95) / 2.0)
+
+    def test_probability_calibration_roundtrip(self):
+        self.assertAlmostEqual(calibration.sigmoid(calibration.logit(0.73)), 0.73, places=6)
+        self.assertAlmostEqual(calibration.calibrate_probability(0.73, 1.0), 0.73, places=6)
+        self.assertLess(calibration.calibrate_probability(0.8, 2.0), 0.8)
+
+    def test_choose_threshold_returns_grid_point(self):
+        items = [
+            {"expected": ["piano"], "probs": [0.9, 0.1]},
+            {"expected": [], "probs": [0.6, 0.1]},
+        ]
+        result = calibration.choose_threshold(items, ["piano", "guitar"], "piano", 1.0)
+        self.assertGreaterEqual(result["threshold"], 0.5)
+        self.assertLessEqual(result["threshold"], 0.95)
+        self.assertIn("dev_f1", result)
 
 
 if __name__ == "__main__":

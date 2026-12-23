@@ -25,7 +25,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("mixture", data)
         self.assertIn("labels", data)
         self.assertNotIn("lines", data)
-        self.assertEqual(data["version"], "3.3.3")
+        self.assertEqual(data["version"], "3.3.4")
 
     def test_markdown_output(self):
         code, out, _ = run([AUDIO_SAMPLE, "-m"])
@@ -217,7 +217,7 @@ class StructCliTest(unittest.TestCase):
                 data = json.load(handle)
         self.assertEqual(list(data.keys()),
                          ["source", "version", "section_count", "analysis", "finalReport"])
-        self.assertEqual(data["version"], "3.3.3")
+        self.assertEqual(data["version"], "3.3.4")
         self.assertEqual(data["section_count"], 2)
         self.assertEqual(data["analysis"]["0"]["title"], "主歌")
         self.assertEqual(data["analysis"]["1"]["range"], "5-10")
@@ -266,7 +266,7 @@ class StructCliTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         data = json.loads(out)
         self.assertEqual(data["section_count"], 2)
-        self.assertEqual(data["version"], "3.3.3")
+        self.assertEqual(data["version"], "3.3.4")
         # 人类可读摘要在 stderr；stdout 只有 JSON，且没有「已写入」字样
         self.assertIn("分段分析", err)
         self.assertNotIn("已写入", err)
