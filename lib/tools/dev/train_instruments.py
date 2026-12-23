@@ -248,7 +248,7 @@ def calibrate(rows, probs, classes):
 
 
 def train(rows, classes, hidden=32, epochs=20, batch_size=64, lr=0.005,
-          l2=1e-4, seed=42, log=print):
+          l2=1e-4, seed=42, log=print, input_noise=0.0, pos_weight_power=1.0):
     train_rows = [row for row in rows if row["split"] == "train"]
     val_rows = [row for row in rows if row["split"] == "val"]
     if not train_rows:
@@ -270,6 +270,9 @@ def train(rows, classes, hidden=32, epochs=20, batch_size=64, lr=0.005,
     mb2 = [0.0] * c
     vb2 = [0.0] * c
     pos_weights, _pos, _neg = compute_pos_weights(train_rows, c)
+    if pos_weight_power != 1.0:
+        pos_weights = [max(1.0, weight ** float(pos_weight_power))
+                       for weight in pos_weights]
     step = 0
     best = None
     patience = 0
@@ -287,6 +290,8 @@ def train(rows, classes, hidden=32, epochs=20, batch_size=64, lr=0.005,
             for index in batch:
                 row = train_rows[index]
                 x = row["xn"]
+                if input_noise:
+                    x = [value + rng.gauss(0.0, float(input_noise)) for value in x]
                 y = row["y"]
                 mask = row["mask"]
                 hidden_values, probs = _forward_one(x, W1, b1, W2, b2)
@@ -393,6 +398,8 @@ def main(argv=None):
     parser.add_argument("--lr", type=float, default=0.005)
     parser.add_argument("--l2", type=float, default=1e-4)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--input-noise", type=float, default=0.0)
+    parser.add_argument("--pos-weight-power", type=float, default=1.0)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args(argv)
     classes, rows = load_data(args.manifest, args.features, args.limit)
@@ -414,7 +421,8 @@ def main(argv=None):
             handle.write("[%s] %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
     W1, b1, W2, b2, thresholds, pos_weights, history, metrics = train(
         rows, classes, hidden=args.hidden, epochs=args.epochs,
-        batch_size=args.batch_size, lr=args.lr, l2=args.l2, seed=args.seed, log=log)
+        batch_size=args.batch_size, lr=args.lr, l2=args.l2, seed=args.seed,
+        log=log, input_noise=args.input_noise, pos_weight_power=args.pos_weight_power)
     model = {
         "kind": "instrument-model",
         "version": __version__,
@@ -431,6 +439,7 @@ def main(argv=None):
         "hyperparameters": {
             "epochs": args.epochs, "batch_size": args.batch_size,
             "lr": args.lr, "l2": args.l2, "seed": args.seed,
+            "input_noise": args.input_noise, "pos_weight_power": args.pos_weight_power,
         },
         "history": history,
         "metrics": metrics,

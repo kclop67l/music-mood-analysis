@@ -2,6 +2,24 @@
 
 版本号从 **1.0.0** 开始记录；此前的内部迭代不计入版本号，也不写入本日志。
 
+## [3.4.0] - 2026-12-23
+
+### 新增（训练策略升级实验）
+
+- `train_instruments.py` 新增：
+  - `--input-noise`：训练特征高斯噪声；
+  - `--pos-weight-power`：正样本权重幂调节；
+- 新增 `instrument_training_experiments.py`：
+  - 候选：baseline_like / noise_power / wide_noise_power / strong_noise / noise_only；
+  - 评估 OpenMIC val/test + FSD dev，benchmark v1 不参与调参；
+- 结果：
+  - baseline：test micro-F1 0.7004，dev F1 0.2896，dev mAP 0.3151；
+  - noise_power：test micro-F1 0.7076，dev F1 0.2937，但 dev recall 0.4893（baseline 0.6536）、dev mAP 0.3021；
+  - wide_noise_power / noise_only / strong_noise dev F1 0.2777 / 0.2810 / 0.2588；
+  - 概率集成 best test micro-F1 0.7113，但 dev F1 0.2946、recall 0.5571；
+- 结论：训练正则/权重调整未稳定改善外部 dev，**不替换生产模型**；下一阶段转向特征提取/域适应；
+- 测试新增训练选项回归 1 项，unittest 560 → **561**；版本 3.4.0。
+
 ## [3.3.4] - 2026-12-23
 
 ### 新增（FSD50K dev 外部校准与冻结验收）

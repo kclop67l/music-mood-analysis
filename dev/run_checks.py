@@ -9,7 +9,7 @@
 
 | 层 | 跑什么 | 覆盖 |
 | --- | --- | --- |
-| `unittest` | `python -m unittest discover -s tests -t .` | 分析、解析、分段、CLI、库模式…… 560 项 |
+| `unittest` | `python -m unittest discover -s tests -t .` | 分析、解析、分段、CLI、库模式…… 561 项 |
 | `examples` | `python examples/run_examples.py` | 37 条真实命令 + 产物断言（含一条预期失败） |
 | `viewer` | `node dev/viewer_smoke.js result3.json` | 查看器在最小 DOM 里渲染真实产物 |
 | `editor` | `node dev/sections_editor_smoke.js` | 分段编辑器 `#core` 纯逻辑 + 静态检查，116 项 |
@@ -36,7 +36,7 @@ QT = importlib.util.find_spec("PyQt5") is not None
 CHECKS = [
     {
         "id": "unittest",
-        "title": "单元测试（560 项）",
+        "title": "单元测试（561 项）",
         "cmd": [PY, "-m", "unittest", "discover", "-s", "tests", "-t", "."],
         "timeout": 900,
     },

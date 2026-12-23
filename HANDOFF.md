@@ -1,6 +1,6 @@
 # 交接文档（HANDOFF）
 
-> 用途：给新对话/新协作者接手后续工作。当前版本 **3.3.4**，560 项测试。
+> 用途：给新对话/新协作者接手后续工作。当前版本 **3.4.0**，561 项测试。
 > 读完这一份即可继续干活；细节以代码、`README.md`、`CHANGELOG.md` 为准。
 > 最近一次快照：`backups/mood-snapshot-v2.13.1-20261213-1030/`（2.13.1 完成态）。
 > 说明：2.6.0 没有单独快照，它的基线是 `backups/mood-snapshot-v2.5.0-20261212-1925/`。
@@ -12,10 +12,10 @@
 并列判定、细分标签、场景标签、逐段分析、动态走向、音色描述与音色指纹（相似度检索）。
 默认情绪分析无机器学习、无第三方依赖（只有可选的 `gui.py` 需要 PyQt5）、不联网、结果确定；3.0.0 起另有默认关闭的纯 Python OpenMIC 器乐多标签模型。
 
-- 版本：`lib/mood/version.py` 是唯一来源，当前 `3.3.4`；`python lib/main.py --version`。
+- 版本：`lib/mood/version.py` 是唯一来源，当前 `3.4.0`；`python lib/main.py --version`。
 - 2.0.0 起**只做音频**；歌词与融合路径归档在 `archive/lyrics/`，可运行的 1.1.0 快照在
   `backups/mood-snapshot-v1.1.0-20261211-2018/`。不要重新引入歌词路径。
-- 测试：560 项，`python -m unittest discover -s tests -t .`
+- 测试：561 项，`python -m unittest discover -s tests -t .`
 - 手动覆盖：速度用 `--bpm`、调性用 `--key`；`--struct` 文本里还能逐段写 `bpm=` / `key=`，
   优先级都是 **段内 > 命令行 > 自动**。
 - 采集侧（网易云歌单搬运 `tools/netease.py`）已恢复为 `lib/tools/dev/netease.py`，并新增
@@ -55,7 +55,7 @@ lib/
     viewer.html           # 单文件查看器（六条音色轴、能量 KPI、分段表）
     player.html           # 跟播播放器：音频 + 分段 JSON → 播放时下方同步当前段分析（单文件）
     dev/                  # 开发/审计类工具（不是日常外围工具）
-      synth.py            # 测试/示例用的标准库音频合成（560 项测试 / examples / make_demo_audio 共用）
+      synth.py            # 测试/示例用的标准库音频合成（561 项测试 / examples / make_demo_audio 共用）
       corpus_audit.py     # 语料审计：匹配下载目录与语料 CSV，输出校准分布表（--jobs / --cache）
       audit_runner.py     # 审计执行器：子进程分片 + 缓存
       audit_worker.py     # 审计分片 worker
@@ -84,7 +84,7 @@ dev/                    # 开发与测试基础设施（不 import mood，不进
   sections_editor_smoke.js # 分段编辑器的 Node 冒烟（116 项）
   player_smoke.js       # lib/tools/player.html 的 Node 冒烟（78 项）
   gui_smoke.py          # gui.py 的 Qt offscreen 冒烟（144 项；没有 PyQt5 时跳过）
-tests/                  # 560 项 unittest
+tests/                  # 561 项 unittest
 archive/lyrics/         # 已归档的歌词/融合代码 + 恢复说明
 _trash/                 # 2026-12-13 清理移出的临时代码/产物（netease、调试图、中间审计），
                         #   清单与恢复命令见 _trash/README.md；不参与构建和测试
@@ -628,6 +628,13 @@ HANDOFF.md              # 本文件
   - 冻结 benchmark 验收未通过：FSD50K micro-F1 0.3172 → 0.3100；Slakh 0.3822 → 0.3182；只有 FSD precision 略升；
   - 结论：dev 校准过拟合/域偏移，不写入生产模型；保留 `calibration_v1.json` 为失败基线；下一步做 dev 交叉验证/阈值收缩或转向特征/训练稳健化；
   - 测试新增 2 项，unittest 558 → 560；版本 3.3.4。
+- **已完成（3.4.0）**：训练策略升级实验：
+  - `train_instruments.py` 新增 `input_noise` 与 `pos_weight_power` 选项；
+  - 新增 `instrument_training_experiments.py`，比较 4 种候选与概率集成，仅使用 OpenMIC val/test + FSD dev，不触碰 benchmark v1；
+  - `noise_power`：test micro-F1 0.7076、dev F1 0.2937（baseline 0.7004 / 0.2896），但 dev recall 0.4893 vs 0.6536、dev mAP 0.3021 vs 0.3151；
+  - `wide_noise_power`/`noise_only`/`strong_noise` dev F1 0.2777/0.2810/0.2588；集成最好 dev F1 0.2946 但 recall 0.5571，未稳定改善外部域；
+  - 结论：不替换生产模型；下一阶段转向特征提取/域适应；
+  - 测试新增 1 项，unittest 560 → 561；版本 3.4.0。
 - **不做段落角色**（已决定用多维度数据呈现替代）。
 - 候选方向（建议 2.23.0 起）：
   1. **开放接口 / 自定义情绪规则**：完整评估、差距清单、分期与 ruleset 草案见 `ROADMAP.md`
@@ -693,7 +700,7 @@ HANDOFF.md              # 本文件
   **别用它校准动态范围**；4'33" 是静音（能量 0），统计时留意。
 - 整首审计（`--full`）的产物是 `data/corpus/audit_full.json`；它和 60 秒版 `audit.json` 的差异
   主要在后段 build（走向）与整曲动态范围，定走向阈值用它。
-- 测试里版本号硬编码在 `tests/test_cli.py`、`tests/test_sections.py`、`test_tags.py`（当前 `"3.3.4"`），
+- 测试里版本号硬编码在 `tests/test_cli.py`、`tests/test_sections.py`、`test_tags.py`（当前 `"3.4.0"`），
   升版本时要一起改。
 - **浏览器：别在受限 shell 里拉 Chromium。** 本机只有 Edge（没有 Chrome）。在工作区沙箱下启动
   headless Edge 会死在 crashpad `OpenProcess`（0x5）与 `FATAL mojo platform_channel`，加
@@ -759,13 +766,13 @@ python dev/gui_smoke.py                             # GUI 冒烟（144 项，不
 ## 8. 新对话的起手提示（可直接粘贴）
 
 > 接手「音乐mood重构」项目，先读 `HANDOFF.md`、`CHANGELOG.md`、`README.md`。
-> 当前 3.3.4（纯音频，560 项测试；能量轴、每段多维数据、音色指纹、库模式、自动分段草稿（标准版 / 高精度版）、
+> 当前 3.3.4（纯音频，561 项测试；能量轴、每段多维数据、音色指纹、库模式、自动分段草稿（标准版 / 高精度版）、
 > 情绪向量、全曲参照与对账、动态双刻度、手动 BPM/调性、自动分段置信门槛、半成品草稿加工已完成）。
 > 下一步：
 > (a) 标签三层化（`待办事项/标签三层化（物理-感受-构念）.md`）：加 tier、构念引擎、证据链；
 >     能量/走向/库模式/动态分档已在 2.10–2.13 校准，构念阈值在设计时再定；
 > (b) 可选：库模式索引同时带两套向量；两套向量的权重校准（目前等权）。
-> 动手前按约定备份到 `backups/mood-snapshot-v3.3.4-<时间>/`，完成后升版本、写 CHANGELOG、
+> 动手前按约定备份到 `backups/mood-snapshot-v3.4.0-<时间>/`，完成后升版本、写 CHANGELOG、
 > 跑全量测试与 viewer 冒烟、重新生成 `result3.json`。
 > 注意：描述层不得影响 V/A；不要引入歌词路径；不要做段落角色硬规则；
 > 音色指纹与情绪向量是两个空间，别合并；`--whole` 只做参照，别把对账做成融合；

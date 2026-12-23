@@ -37,6 +37,24 @@ class InstrumentModelTests(unittest.TestCase):
         self.assertAlmostEqual(train_instruments.average_precision(scores, labels),
                                (1.0 + 2.0 / 3.0) / 2.0, places=6)
 
+    def test_train_accepts_noise_and_pos_weight_power(self):
+        classes = ["a", "b"]
+        rows = []
+        for split, count in (("train", 4), ("val", 2), ("test", 2)):
+            for index in range(count):
+                vector = [0.1 * index, 0.2]
+                rows.append({
+                    "sample_key": "%s%d" % (split, index), "split": split,
+                    "x": vector, "xn": vector,
+                    "y": [1 if index % 2 == 0 else 0, 1 if index % 3 == 0 else 0],
+                    "mask": [1, 1],
+                })
+        result = train_instruments.train(
+            rows, classes, hidden=2, epochs=1, batch_size=2, lr=0.001,
+            l2=1e-4, seed=1, log=lambda message: None,
+            input_noise=0.05, pos_weight_power=0.5)
+        self.assertEqual(len(result), 8)
+
     def test_aggregate_probabilities(self):
         probs = [[0.2, 0.8], [0.6, 0.4]]
         mean = instrument_inference._aggregate_probabilities(probs, "mean")

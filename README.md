@@ -7,7 +7,7 @@ FFT、自相关、调性轮廓、WAV/AIFF/AU 解码全部自己实现，同样�
 
 - 运行环境：Python 3.8+
 - Python 依赖：无（只有 `gui.py` 可选依赖 PyQt5）
-- 版本：3.3.4（更新日志见 [CHANGELOG.md](CHANGELOG.md)）
+- 版本：3.4.0（更新日志见 [CHANGELOG.md](CHANGELOG.md)）
 - 支持素材：音频（WAV / AIFF / AU / 裸 PCM 原生支持；MP3 / FLAC / M4A / OGG 走本机 ffmpeg 转码）
 - 2.0.0 起只做音频分析；歌词与融合路径已归档到 [`archive/lyrics/`](archive/lyrics/README.md)
 
@@ -290,7 +290,7 @@ python lib/tools/sections_gen.py --duration 96 --bpm 128 --bars 4,4,8,8,8 \
 ```json
 {
   "source": "E:\\music\\段落对比.wav",
-  "version": "3.3.4",
+  "version": "3.4.0",
   "section_count": 2,
   "analysis": {
     "0": {
@@ -519,7 +519,7 @@ python lib/main.py 歌单目录/ --similar --by mood         # 换成"情绪像�
 ```json
 {
   "kind": "similarity",
-  "version": "3.3.4",
+  "version": "3.4.0",
   "by": "timbre",
   "dimensions": ["明亮度", "谐波性", "颗粒", "起音", "低频", "能量", "走向"],
   "files": [
@@ -1191,7 +1191,7 @@ python lib/main.py 歌.mp3 --instruments --instrument-policy instrument_policy.j
 
 CLI 非空名单会覆盖策略文件中的同类名单；未知乐器名直接报错。默认名单为空，保持现有输出行为；全曲与段落使用同一策略。GUI 中的白/黑名单输入框为可编辑下拉框：可从 20 类乐器中选择并追加到逗号分隔名单，也可直接手动输入。
 
-### 外部评估目标类子集清单（3.3.4）
+### 外部评估目标类子集清单（3.4.0）
 
 本地没有 FSD50K / Slakh2100 数据，且当前环境无法访问 Zenodo/HuggingFace。先使用集合生成器，等用户手动下载 metadata 后生成待下载样本清单（不自动下载音频）：
 
@@ -1328,7 +1328,7 @@ MIDI 文件在 HF 的 Slakh 镜像中可能命名为 `all_src.mid`，路径与�
 - 服务器不支持 Range：自动回退为**多文件多线程**，并发文件数由 `--file-workers` 控制（默认 4），每个文件内部单线程流式下载并显示进度；
 - 断点续传：Range 模式保留 `.parts` 分块文件，重跑时跳过已完成分块。
 
-### 器乐稳健性审计（3.3.4）
+### 器乐稳健性审计（3.4.0）
 
 ```bash
 python lib/tools/dev/instrument_robustness.py \
@@ -1402,7 +1402,7 @@ python lib/tools/dev/instrument_external_audit.py --limit 120 --seconds 60
 - 正式外部域 benchmark（FSD50K / Slakh 目标类子集）；
 - 在新类别/新数据扩展前设置外部域准入门槛。
 
-#### 5. 置信度与窗口支持率多档位扫描（3.3.4）
+#### 5. 置信度与窗口支持率多档位扫描（3.4.0）
 
 ```bash
 python lib/tools/dev/instrument_gating_sweep.py --limit 120 --seconds 60
@@ -1428,7 +1428,40 @@ MTG 弱标签（120 首、60 秒）：
 - 单靠全局置信度和支持率门槛无法同时保住 OpenMIC 精度和外部域精度，阈值调高只是换取覆盖/召回；
 - 当前不修改默认 `min_confidence=0.5`、`min_window_support=0.5`；这些参数保留为显式控制项，后续需要正式外部域 benchmark 再做校准。
 
-### FSD50K / Slakh2100 外部 benchmark（3.3.4）
+### 训练策略候选实验（3.4.0）
+
+`train_instruments.py` 新增：
+
+- `--input-noise`：训练时对标准化特征加入高斯噪声；
+- `--pos-weight-power`：对正样本权重做幂调节（1.0=原行为，0.5=降低正样本偏置）。
+
+实验脚本：
+
+```bash
+python lib/tools/dev/instrument_training_experiments.py \
+  --out data\open_datasets\openmic_2018\experiments
+```
+
+结果（OpenMIC val/test + FSD dev；benchmark v1 未参与本轮调参）：
+
+| 配置 | test micro-F1 | test mAP | dev F1 | dev precision | dev recall |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | 0.7004 | 0.6706 | 0.2896 | 0.1860 | 0.6536 |
+| noise_power | 0.7076 | 0.6703 | 0.2937 | 0.2098 | 0.4893 |
+| wide_noise_power | 0.7029 | 0.6734 | 0.2777 | 0.1902 | 0.5143 |
+| noise_only | 0.7005 | 0.6719 | 0.2810 | 0.1803 | 0.6357 |
+| strong_noise | 0.7060 | 0.6721 | 0.2588 | 0.1688 | 0.5536 |
+
+概率集成（baseline + noise_power + wide_noise_power）在 OpenMIC test 可达 micro-F1 0.7113、mAP 0.6721，但 dev F1 仅 0.2946、recall 0.5571；没有稳定改善外部域。
+
+结论：
+
+- `noise_power` 在 OpenMIC 上略有提升，但外部 dev recall 明显下降，不以 F1 换 recall 的方式升级默认模型；
+- 其余配置及集成未通过外部 dev 验收；
+- 生产模型和默认训练参数保持不变；
+- 下一阶段应转向**特征提取/域适应**，而不是继续只调正则化和正样本权重。
+
+### FSD50K / Slakh2100 外部 benchmark（3.4.0）
 
 外部样本到位后可运行：
 
@@ -1453,7 +1486,7 @@ FSD50K 上模型 recall 尚可但 precision 明显偏低，外部域误报较多
 
 结论：外部 benchmark v1 已可复现，但模型仍未达到可宣布稳健性达标的程度；暂不扩展训练类别/数据，继续做校准、拒识和高质量外部验证。
 
-### 外部错误分析（3.3.4）
+### 外部错误分析（3.4.0）
 
 ```bash
 python lib/tools/dev/instrument_external_error_analysis.py \
@@ -1475,7 +1508,7 @@ python lib/tools/dev/instrument_external_error_analysis.py \
 
 下一步应基于这些错误做标签/特征/模型定位，并建立与 benchmark 独立的校准集，不要用 benchmark 直接调阈值。
 
-### FSD50K dev 外部校准（3.3.4）
+### FSD50K dev 外部校准（3.4.0）
 
 在 dev 校准集（300 clips）上运行校准：
 
@@ -1633,7 +1666,7 @@ music-mood-analysis/
 │   └── output/                # 运行产物（每次重建）
 ├── _trash/                    # 2026-12-13 清理移出的临时代码/产物，不参与构建（见其中 README）
 ├── backups/                   # 各版本代码快照（v1.1.0 起备份目录带版本号）
-└── tests/                     # 560 项单元测试（标准库 unittest）
+└── tests/                     # 561 项单元测试（标准库 unittest）
 ```
 
 ## 分析原理
@@ -1924,7 +1957,7 @@ print(features.tempo_bpm, features.key_label, features.centroid_hz)
 
 ## 版本与更新日志
 
-当前版本 **3.3.4**，唯一来源是 `lib/mood/version.py`：`python lib/main.py --version` 会打印它，
+当前版本 **3.4.0**，唯一来源是 `lib/mood/version.py`：`python lib/main.py --version` 会打印它，
 单曲报告与分段文档的 JSON 顶层都带 `version` 字段。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 2.0.0 是破坏性版本：歌词与融合路径已移除并归档到 `archive/lyrics/`，
@@ -1947,7 +1980,7 @@ python dev/gui_smoke.py                   # 单独跑 GUI 冒烟（144 项，off
 python -m unittest discover -s tests -t . -v
 ```
 
-560 项：
+561 项：
 
 - **音频**：各种位深/声道/编码的解析（PCM、float、µ-law、A-law、AIFF/AIFC、AU、裸 PCM）、
   FFT 与朴素 DFT 对照、音高类与调式判定、节拍检测（含半速修正）、响度/亮度排序、静音与过短片段
