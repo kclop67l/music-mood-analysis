@@ -266,12 +266,16 @@ def main(argv=None):
     parser.add_argument("--slakh-seconds", type=float, default=60.0)
     parser.add_argument("--fsd-limit", type=int, default=0)
     parser.add_argument("--slakh-limit", type=int, default=0)
+    parser.add_argument("--include-oov", action="store_true",
+                        help="保留当前模型类别之外（OOV）的样本作为全负样本（旧口径）")
     args = parser.parse_args(argv)
     classes = instrument_inference.instrument_model.load(args.model)["classes"]
+    class_set = set(classes)
     report = {"version": __version__, "model": args.model}
     # FSD50K eval clips
     fsd_labels = load_fsd_labels(args.fsd_labels)
     fsd_rows = []
+    fsd_excluded_oov = []
     fsd_audio_dir = os.path.join(args.fsd_dir, "eval")
     files = sorted(name for name in os.listdir(fsd_audio_dir) if name.endswith(".wav"))
     if args.fsd_limit:
@@ -280,6 +284,9 @@ def main(argv=None):
     for index, name in enumerate(files, start=1):
         clip_id = os.path.splitext(name)[0]
         if clip_id not in fsd_labels:
+            continue
+        if not args.include_oov and not (fsd_labels[clip_id] & class_set):
+            fsd_excluded_oov.append(clip_id)
             continue
         result = instrument_inference.analyze_audio(
             os.path.join(fsd_audio_dir, name), model_path=args.model,
@@ -305,7 +312,10 @@ def main(argv=None):
         "mask_classes": sorted(fsd_eval_classes),
         "metrics": evaluate(fsd_rows, classes, fsd_eval_classes),
         "details": fsd_rows,
-        "label_note": "FSD50K eval smeared labels; unrepresented model classes are masked out",
+        "excluded_oov": fsd_excluded_oov,
+        "label_note": ("FSD50K eval smeared labels; OOV-only samples excluded from current-class "
+                       "metrics" if not args.include_oov else
+                       "FSD50K eval smeared labels; legacy OOV-inclusive evaluation"),
     }
     # Slakh2100 test subset
     slakh_audio_dir = os.path.join(args.slakh_dir, "test")
@@ -314,6 +324,10 @@ def main(argv=None):
                         if os.path.isfile(os.path.join(slakh_audio_dir, track, "mix.flac")))
     tracks = [track for track in all_tracks if slakh_expected[track]]
     skipped_midi = [track for track in all_tracks if not slakh_expected[track]]
+    skipped_oov = [track for track in tracks
+                   if not args.include_oov and not (slakh_expected[track] & class_set)]
+    if skipped_oov:
+        tracks = [track for track in tracks if track not in set(skipped_oov)]
     if args.slakh_limit:
         tracks = tracks[:args.slakh_limit]
     _log("Slakh2100: %d 个 track（跳过无可用 MIDI 标签=%d）" % (
@@ -343,6 +357,7 @@ def main(argv=None):
         "metrics": evaluate(slakh_rows, classes, slakh_classes),
         "details": slakh_rows,
         "skipped_no_midi": skipped_midi,
+        "excluded_oov": skipped_oov,
         "label_note": "Slakh labels derived from all_src.mid MIDI programs; first %.1fs mix" % args.slakh_seconds,
     }
     os.makedirs(args.out, exist_ok=True)

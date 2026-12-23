@@ -44,7 +44,7 @@ def calibrate_probability(probability, temperature):
     return sigmoid(logit(probability) / float(temperature))
 
 
-def load_dev_manifest(path, audio_root):
+def load_dev_manifest(path, audio_root, include_oov=False):
     rows = []
     with open(path, encoding="utf-8-sig", newline="") as handle:
         for row in csv.DictReader(handle):
@@ -52,6 +52,8 @@ def load_dev_manifest(path, audio_root):
             if not clip_id:
                 continue
             expected = {name for name in (row.get("benchmark_classes") or "").split("|") if name}
+            if not include_oov and not expected:
+                continue
             audio = os.path.join(audio_root, row.get("audio_expected_path") or "")
             if not os.path.isfile(audio):
                 continue
@@ -195,10 +197,12 @@ def main(argv=None):
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--out", default=os.path.join(DEFAULT_DIR, "calibration"))
     parser.add_argument("--overwrite-cache", action="store_true")
+    parser.add_argument("--include-oov", action="store_true",
+                        help="保留覆盖外 dev 样本作为全负样本（旧口径）")
     args = parser.parse_args(argv)
     model = instrument_model.load(args.model)
     classes = model["classes"]
-    rows = load_dev_manifest(args.manifest, args.audio_root)
+    rows = load_dev_manifest(args.manifest, args.audio_root, include_oov=args.include_oov)
     if not rows:
         raise SystemExit("dev manifest 没有可用音频")
     mask_classes = sorted({name for row in rows for name in row["expected"] if name in classes})

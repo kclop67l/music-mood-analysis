@@ -163,9 +163,13 @@ def main(argv=None):
     with open(args.model, encoding="utf-8") as handle:
         model = json.load(handle)
     classes = model["classes"]
-    report = evaluate(cache["items"], classes, DEFAULT_TREE, model.get("thresholds", []),
+    class_set = set(classes)
+    items = [item for item in cache["items"]
+             if set(item.get("expected") or []) & class_set]
+    report = evaluate(items, classes, DEFAULT_TREE, model.get("thresholds", []),
                       cluster_min=args.cluster_min, resolve_min=args.resolve_min,
                       margin=args.margin)
+    report["excluded_oov"] = len(cache["items"]) - len(items)
     report["version"] = __version__
     report["model"] = args.model
     report["cache"] = args.cache

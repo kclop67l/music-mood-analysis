@@ -68,11 +68,15 @@ def evaluate_with_calibration(args, model, calibration_data):
     fsd_labels = benchmark.load_fsd_labels(args.fsd_labels)
     fsd_rows = []
     fsd_audio_dir = os.path.join(args.fsd_dir, "eval")
+    fsd_excluded_oov = []
     for index, name in enumerate(sorted(os.listdir(fsd_audio_dir)), start=1):
         if not name.endswith(".wav"):
             continue
         clip_id = os.path.splitext(name)[0]
         if clip_id not in fsd_labels:
+            continue
+        if not args.include_oov and not (fsd_labels[clip_id] & set(classes)):
+            fsd_excluded_oov.append(clip_id)
             continue
         predicted, detail = predict_file(os.path.join(fsd_audio_dir, name), model,
                                          temperature, thresholds)
@@ -84,13 +88,19 @@ def evaluate_with_calibration(args, model, calibration_data):
     fsd_classes = {name for labels in fsd_labels.values() for name in labels} & set(classes)
     report["fsd50k"] = {"mask_classes": sorted(fsd_classes),
                         "metrics": benchmark.evaluate(fsd_rows, classes, fsd_classes),
-                        "details": fsd_rows}
+                        "details": fsd_rows,
+                        "excluded_oov": fsd_excluded_oov}
     slakh_dir = os.path.join(args.slakh_dir, "test")
     expected_by_track = benchmark.load_slakh_expected(args.slakh_dir)
     slakh_rows = []
     tracks = sorted(track for track in expected_by_track
                     if os.path.isfile(os.path.join(slakh_dir, track, "mix.flac"))
                     and expected_by_track[track])
+    slakh_excluded_oov = []
+    if not args.include_oov:
+        slakh_excluded_oov = [track for track in tracks
+                              if not (expected_by_track[track] & set(classes))]
+        tracks = [track for track in tracks if track not in set(slakh_excluded_oov)]
     for index, track in enumerate(tracks, start=1):
         predicted, detail = predict_file(os.path.join(slakh_dir, track, "mix.flac"), model,
                                          temperature, thresholds, end=args.slakh_seconds)
@@ -102,7 +112,8 @@ def evaluate_with_calibration(args, model, calibration_data):
     slakh_classes = {name for name in benchmark.SLAAKH_CLASSES if name in classes}
     report["slakh2100"] = {"mask_classes": sorted(slakh_classes),
                            "metrics": benchmark.evaluate(slakh_rows, classes, slakh_classes),
-                           "details": slakh_rows}
+                           "details": slakh_rows,
+                           "excluded_oov": slakh_excluded_oov}
     return report
 
 
@@ -118,6 +129,8 @@ def main(argv=None):
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--out", default=DEFAULT_DIR)
     parser.add_argument("--slakh-seconds", type=float, default=60.0)
+    parser.add_argument("--include-oov", action="store_true",
+                        help="保留覆盖外样本作为全负样本（旧口径）")
     args = parser.parse_args(argv)
     with open(args.calibration, encoding="utf-8") as handle:
         calibration_data = json.load(handle)
