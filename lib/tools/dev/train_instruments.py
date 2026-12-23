@@ -392,8 +392,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="OpenMIC 器乐多标签训练")
     parser.add_argument("--manifest", default=os.path.join(DEFAULT_DIR, "openmic_manifest.csv"))
     parser.add_argument("--features", default=os.path.join(DEFAULT_DIR, "openmic_features.jsonl"))
-    parser.add_argument("--feature-set", choices=("v1", "v2"), default="v1",
-                        help="特征版本：v1=42 维，v2=54 维实验特征")
+    parser.add_argument("--feature-set", choices=("v1", "v2", "v3"), default="v1",
+                        help="特征版本：v1=42 维，v2=54 维，v3=69 维实验特征")
     parser.add_argument("--out", default=DEFAULT_DIR)
     parser.add_argument("--hidden", type=int, default=32)
     parser.add_argument("--epochs", type=int, default=20)
@@ -405,7 +405,11 @@ def main(argv=None):
     parser.add_argument("--pos-weight-power", type=float, default=1.0)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args(argv)
-    if args.feature_set == "v2":
+    if args.feature_set == "v3":
+        from instruments import features_v3 as instrument_features_v3
+        feature_names = instrument_features_v3.FEATURE_NAMES
+        feature_version = instrument_features_v3.FEATURE_VERSION
+    elif args.feature_set == "v2":
         from instruments import features_v2 as instrument_features_v2
         feature_names = instrument_features_v2.FEATURE_NAMES
         feature_version = instrument_features_v2.FEATURE_VERSION

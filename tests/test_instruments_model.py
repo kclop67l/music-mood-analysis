@@ -3,6 +3,7 @@ import unittest
 from instruments import INSTRUMENT_LABELS, OPENMIC_CLASSES
 from instruments import features as instrument_features
 from instruments import features_v2 as instrument_features_v2
+from instruments import features_v3 as instrument_features_v3
 from instruments import inference as instrument_inference
 from instruments import model as instrument_model
 from tools.dev import train_instruments
@@ -82,6 +83,11 @@ class InstrumentModelTests(unittest.TestCase):
             [0.0] * len(instrument_features.FEATURE_NAMES),
             [0.0] * len(instrument_features_v2.HIGH_FEATURES))
         self.assertEqual(len(vector), len(instrument_features_v2.FEATURE_NAMES))
+        vector_v3 = instrument_features_v3.feature_vector_v3(
+            [0.0] * len(instrument_features_v2.FEATURE_NAMES),
+            [0.0] * (len(instrument_features_v3.HARMONIC_FEATURES) +
+                     len(instrument_features_v3.NOISE_FEATURES)))
+        self.assertEqual(len(vector_v3), len(instrument_features_v3.FEATURE_NAMES))
 
     def test_descriptor_axes_from_vector(self):
         values = [0.0] * len(instrument_features.FEATURE_NAMES)
