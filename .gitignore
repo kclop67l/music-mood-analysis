@@ -26,9 +26,13 @@ examples/output/
 !data/sample_audio/**
 !data/sample_sections/**
 
+# Local downloaded artifacts and archives
+*.zip
+*.tar.gz
+*.parts/
+
 # Local logs and temporary download parts
 *.log
-*.parts/
 *.tmp
 
 # OS / editor

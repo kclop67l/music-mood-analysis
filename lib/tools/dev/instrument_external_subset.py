@@ -32,17 +32,19 @@ TARGET_CLASSES = set(CURRENT_CLASSES) | set(EXPANSION_CLASSES)
 LABEL_MAP = {
     # OpenMIC 已有 20 类
     "accordion": "accordion", "banjo": "banjo", "bass": "bass",
-    "bass guitar": "bass", "cello": "cello", "clarinet": "clarinet",
+    "bass guitar": "bass", "bass drum": "drums", "cello": "cello",
+    "clarinet": "clarinet", "cymbal": "cymbals", "crash cymbal": "cymbals",
     "cymbals": "cymbals", "drum": "drums", "drum kit": "drums",
-    "drums": "drums", "flute": "flute", "guitar": "guitar",
-    "acoustic guitar": "guitar", "electric guitar": "guitar",
-    "classical guitar": "guitar", "mallet percussion": "mallet_percussion",
-    "mandolin": "mandolin", "organ": "organ", "piano": "piano",
-    "grand piano": "piano", "saxophone": "saxophone",
-    "synthesizer": "synthesizer", "trombone": "trombone",
-    "trumpet": "trumpet", "ukulele": "ukulele", "violin": "violin",
-    "voice": "voice", "singing": "voice", "male singing": "voice",
-    "female singing": "voice", "vocal music": "voice",
+    "snare drum": "drums", "drums": "drums", "flute": "flute",
+    "guitar": "guitar", "acoustic guitar": "guitar",
+    "electric guitar": "guitar", "classical guitar": "guitar",
+    "mallet percussion": "mallet_percussion", "mandolin": "mandolin",
+    "organ": "organ", "piano": "piano", "grand piano": "piano",
+    "saxophone": "saxophone", "synthesizer": "synthesizer",
+    "trombone": "trombone", "trumpet": "trumpet", "ukulele": "ukulele",
+    "violin": "violin", "voice": "voice", "human voice": "voice",
+    "singing": "voice", "male singing": "voice", "female singing": "voice",
+    "vocal music": "voice",
     # 扩展候选类别
     "harp": "harp", "orchestral harp": "harp", "viola": "viola",
     "double bass": "doublebass", "contrabass": "doublebass",
@@ -66,7 +68,7 @@ def map_labels(labels):
     return mapped
 
 
-def read_fsd50k(eval_csv, metadata_csv=None):
+def read_fsd50k(eval_csv, metadata_csv=None, split="eval"):
     licenses = {}
     if metadata_csv:
         with open(metadata_csv, encoding="utf-8-sig", newline="") as handle:
@@ -90,15 +92,15 @@ def read_fsd50k(eval_csv, metadata_csv=None):
             rows.append({
                 "source": "fsd50k",
                 "item_id": fname,
-                "split": "eval",
-                "download_scope": "eval_audio+metadata",
+                "split": split,
+                "download_scope": "%s_audio+metadata" % split,
                 "labels_original": "|".join(raw_labels),
                 "mapped_classes": "|".join(sorted(mapped)),
                 "benchmark_classes": "|".join(sorted(mapped & set(CURRENT_CLASSES))),
                 "expansion_classes": "|".join(sorted(mapped & set(EXPANSION_CLASSES))),
                 "license": meta.get("license", ""),
                 "license_url": meta.get("license_url", ""),
-                "audio_expected_path": os.path.join("eval", fname + ".wav"),
+                "audio_expected_path": os.path.join(split, fname + ".wav"),
             })
     return rows
 
@@ -235,6 +237,8 @@ def main(argv=None):
                         help="FSD50K.ground_truth/eval.csv")
     parser.add_argument("--fsd-metadata-csv", default=None,
                         help="可选的 FSD50K metadata CSV（提供 license 等字段）")
+    parser.add_argument("--fsd-split", choices=("eval", "dev"), default="eval",
+                        help="FSD50K split：eval（benchmark，默认）或 dev（校准集）")
     parser.add_argument("--slakh-metadata-dir", default=None,
                         help="Slakh2100 的 test/metadata.yaml 目录")
     parser.add_argument("--out-dir", required=True)
@@ -260,7 +264,8 @@ def main(argv=None):
     summary = {"version": __version__, "targets": {
         "current": list(CURRENT_CLASSES), "expansion": list(EXPANSION_CLASSES)}}
     if args.fsd_eval_csv:
-        rows = read_fsd50k(args.fsd_eval_csv, args.fsd_metadata_csv)
+        rows = read_fsd50k(args.fsd_eval_csv, args.fsd_metadata_csv,
+                           split=args.fsd_split)
         all_count = len(rows)
         selected = select_balanced(rows, "mapped_classes", args.fsd_max_total,
                                    args.fsd_max_per_class, args.seed)

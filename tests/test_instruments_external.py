@@ -3,6 +3,8 @@ import tempfile
 import unittest
 
 from tools.dev import instrument_external_audit
+from tools.dev import instrument_external_benchmark as benchmark
+from tools.dev import instrument_external_error_analysis as error_analysis
 
 
 class InstrumentExternalAuditTests(unittest.TestCase):
@@ -24,6 +26,36 @@ class InstrumentExternalAuditTests(unittest.TestCase):
         self.assertAlmostEqual(precision, 0.5)
         self.assertAlmostEqual(recall, 0.5)
         self.assertAlmostEqual(f1, 0.5)
+
+    def test_midi_program_parser_after_meta_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            header = (b"MThd" + (6).to_bytes(4, "big") + (0).to_bytes(2, "big") +
+                      (1).to_bytes(2, "big") + (480).to_bytes(2, "big"))
+            track = (b"\x00\xff\x21\x01\x00" + b"\x00\xc0\x00" +
+                     b"\x00\x90\x3c\x64" + b"\x00\x80\x3c\x00" + b"\x00\xff\x2f\x00")
+            data = header + b"MTrk" + len(track).to_bytes(4, "big") + track
+            path = os.path.join(tmp, "test.mid")
+            with open(path, "wb") as handle:
+                handle.write(data)
+            programs = benchmark.midi_programs(path)
+            self.assertEqual(programs, {0: {0}})
+            self.assertEqual(benchmark.map_midi_programs(programs), {"piano"})
+
+    def test_error_analysis_ranks_false_positives(self):
+        details = [
+            {"id": "a", "expected": ["piano"], "predicted": ["piano", "guitar"],
+             "predicted_items": [{"name": "piano", "confidence": 0.9},
+                                 {"name": "guitar", "confidence": 0.7}]},
+            {"id": "b", "expected": [], "predicted": ["guitar"],
+             "predicted_items": [{"name": "guitar", "confidence": 0.95}]},
+        ]
+        result = error_analysis.analyze_dataset(
+            details, {"per_class": {}}, ["piano", "guitar"])
+        self.assertEqual(result["top_false_positive_classes"][0],
+                         {"class": "guitar", "count": 2})
+        self.assertEqual(result["confidence"]["mean_true_positive"], 0.9)
+        self.assertAlmostEqual(result["confidence"]["mean_false_positive"],
+                               (0.7 + 0.95) / 2.0)
 
 
 if __name__ == "__main__":

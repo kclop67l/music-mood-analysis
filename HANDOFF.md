@@ -1,6 +1,6 @@
 # 交接文档（HANDOFF）
 
-> 用途：给新对话/新协作者接手后续工作。当前版本 **3.3.0**，555 项测试。
+> 用途：给新对话/新协作者接手后续工作。当前版本 **3.3.3**，558 项测试。
 > 读完这一份即可继续干活；细节以代码、`README.md`、`CHANGELOG.md` 为准。
 > 最近一次快照：`backups/mood-snapshot-v2.13.1-20261213-1030/`（2.13.1 完成态）。
 > 说明：2.6.0 没有单独快照，它的基线是 `backups/mood-snapshot-v2.5.0-20261212-1925/`。
@@ -12,10 +12,10 @@
 并列判定、细分标签、场景标签、逐段分析、动态走向、音色描述与音色指纹（相似度检索）。
 默认情绪分析无机器学习、无第三方依赖（只有可选的 `gui.py` 需要 PyQt5）、不联网、结果确定；3.0.0 起另有默认关闭的纯 Python OpenMIC 器乐多标签模型。
 
-- 版本：`lib/mood/version.py` 是唯一来源，当前 `3.3.0`；`python lib/main.py --version`。
+- 版本：`lib/mood/version.py` 是唯一来源，当前 `3.3.3`；`python lib/main.py --version`。
 - 2.0.0 起**只做音频**；歌词与融合路径归档在 `archive/lyrics/`，可运行的 1.1.0 快照在
   `backups/mood-snapshot-v1.1.0-20261211-2018/`。不要重新引入歌词路径。
-- 测试：555 项，`python -m unittest discover -s tests -t .`
+- 测试：558 项，`python -m unittest discover -s tests -t .`
 - 手动覆盖：速度用 `--bpm`、调性用 `--key`；`--struct` 文本里还能逐段写 `bpm=` / `key=`，
   优先级都是 **段内 > 命令行 > 自动**。
 - 采集侧（网易云歌单搬运 `tools/netease.py`）已恢复为 `lib/tools/dev/netease.py`，并新增
@@ -55,7 +55,7 @@ lib/
     viewer.html           # 单文件查看器（六条音色轴、能量 KPI、分段表）
     player.html           # 跟播播放器：音频 + 分段 JSON → 播放时下方同步当前段分析（单文件）
     dev/                  # 开发/审计类工具（不是日常外围工具）
-      synth.py            # 测试/示例用的标准库音频合成（555 项测试 / examples / make_demo_audio 共用）
+      synth.py            # 测试/示例用的标准库音频合成（558 项测试 / examples / make_demo_audio 共用）
       corpus_audit.py     # 语料审计：匹配下载目录与语料 CSV，输出校准分布表（--jobs / --cache）
       audit_runner.py     # 审计执行器：子进程分片 + 缓存
       audit_worker.py     # 审计分片 worker
@@ -84,7 +84,7 @@ dev/                    # 开发与测试基础设施（不 import mood，不进
   sections_editor_smoke.js # 分段编辑器的 Node 冒烟（116 项）
   player_smoke.js       # lib/tools/player.html 的 Node 冒烟（78 项）
   gui_smoke.py          # gui.py 的 Qt offscreen 冒烟（144 项；没有 PyQt5 时跳过）
-tests/                  # 555 项 unittest
+tests/                  # 558 项 unittest
 archive/lyrics/         # 已归档的歌词/融合代码 + 恢复说明
 _trash/                 # 2026-12-13 清理移出的临时代码/产物（netease、调试图、中间审计），
                         #   清单与恢复命令见 _trash/README.md；不参与构建和测试
@@ -604,6 +604,24 @@ HANDOFF.md              # 本文件
   - 只下载 mix.flac + all_src.mid，不下载 stems；默认最多 40 首，可指定 track_ids 或 max_tracks=0 全量 test；
   - 打包为 `slakh_selected_mix_midi.tar.gz`，上传 7 天短期 artifact；
   - workflow YAML 校验通过；无新增测试，unittest 555；版本 3.3.0。
+- **已完成（3.3.1）**：FSD50K + Slakh 外部 benchmark 评估：
+  - 解压 FSD50K 683 个 eval WAV、Slakh 40 tracks（mix + all_src.mid）；
+  - 新增 `instrument_external_benchmark.py`；修复 MIDI parser 的 meta 事件后 running status 处理及 MThd 头偏移；
+  - FSD50K：683 clips，10 个可评估类别，micro-F1 0.3172 / precision 0.2110 / recall 0.6388 / mean_predicted 3.34；
+  - Slakh：40 tracks，micro-F1 0.3822 / precision 0.3680 / recall 0.3976 / mean_predicted 6.73；仅 5 类 support≥20；
+  - 结果确认域外误报偏多，模型尚未达到稳健性达标；外部 benchmark v1 固定保留，不用于训练/调阈值；
+  - 测试新增 `test_midi_program_parser_after_meta_events`，unittest 555 → 556；版本 3.3.1。
+- **已完成（3.3.2）**：外部 benchmark 错误分析：
+  - 新增 `instrument_external_error_analysis.py`，输出 FP/FN 类排行、置信度对比、标签审计；
+  - FSD50K：FP 集中在 piano 428 / mallet_percussion 369 / accordion 169；TP 平均置信度 0.817 vs FP 0.787；仅覆盖 10 个当前模型类别；
+  - Slakh：FP 集中 mallet_percussion 26 / cello 23 / clarinet 17 / violin 17；FN 集中 drums 35 / bass 31 / voice 19 / guitar 15；TP 0.7611 vs FP 0.6217；
+  - 测试新增 error analysis 1 项，unittest 556 → 557；版本 3.3.2。
+- **已完成（3.3.3）**：外部标签核查与独立校准集准备：
+  - 用 mido 交叉校验 40 首 Slakh MIDI program；修正 running status 后 40/40 完全一致；更新 Slakh 基线为 micro-F1 0.3822 / precision 0.3680 / recall 0.3976 / macro-F1 0.2558；
+  - FSD50K 高置信误报原始标签多为 Harp/Harmonica/Mallet_percussion 等未覆盖声源；FSD50K 仍只覆盖当前 20 类中的 10 类；
+  - 新增 `.github/workflows/instrument-fsd50k-dev-calibration.yml`（默认 300 clips / 每类 30，artifact `fsd50k-dev-calibration`），用于独立校准/验证；
+  - `read_fsd50k` 新增 `split="dev"` 与 CLI `--fsd-split dev`；测试新增 FSD split 覆盖；
+  - 测试数 558；版本 3.3.3。
 - **不做段落角色**（已决定用多维度数据呈现替代）。
 - 候选方向（建议 2.23.0 起）：
   1. **开放接口 / 自定义情绪规则**：完整评估、差距清单、分期与 ruleset 草案见 `ROADMAP.md`
@@ -669,7 +687,7 @@ HANDOFF.md              # 本文件
   **别用它校准动态范围**；4'33" 是静音（能量 0），统计时留意。
 - 整首审计（`--full`）的产物是 `data/corpus/audit_full.json`；它和 60 秒版 `audit.json` 的差异
   主要在后段 build（走向）与整曲动态范围，定走向阈值用它。
-- 测试里版本号硬编码在 `tests/test_cli.py`、`test_sections.py`、`test_tags.py`（当前 `"3.3.0"`），
+- 测试里版本号硬编码在 `tests/test_cli.py`、`tests/test_sections.py`、`test_tags.py`（当前 `"3.3.3"`），
   升版本时要一起改。
 - **浏览器：别在受限 shell 里拉 Chromium。** 本机只有 Edge（没有 Chrome）。在工作区沙箱下启动
   headless Edge 会死在 crashpad `OpenProcess`（0x5）与 `FATAL mojo platform_channel`，加
@@ -735,13 +753,13 @@ python dev/gui_smoke.py                             # GUI 冒烟（144 项，不
 ## 8. 新对话的起手提示（可直接粘贴）
 
 > 接手「音乐mood重构」项目，先读 `HANDOFF.md`、`CHANGELOG.md`、`README.md`。
-> 当前 3.3.0（纯音频，555 项测试；能量轴、每段多维数据、音色指纹、库模式、自动分段草稿（标准版 / 高精度版）、
+> 当前 3.3.3（纯音频，558 项测试；能量轴、每段多维数据、音色指纹、库模式、自动分段草稿（标准版 / 高精度版）、
 > 情绪向量、全曲参照与对账、动态双刻度、手动 BPM/调性、自动分段置信门槛、半成品草稿加工已完成）。
 > 下一步：
 > (a) 标签三层化（`待办事项/标签三层化（物理-感受-构念）.md`）：加 tier、构念引擎、证据链；
 >     能量/走向/库模式/动态分档已在 2.10–2.13 校准，构念阈值在设计时再定；
 > (b) 可选：库模式索引同时带两套向量；两套向量的权重校准（目前等权）。
-> 动手前按约定备份到 `backups/mood-snapshot-v3.3.0-<时间>/`，完成后升版本、写 CHANGELOG、
+> 动手前按约定备份到 `backups/mood-snapshot-v3.3.3-<时间>/`，完成后升版本、写 CHANGELOG、
 > 跑全量测试与 viewer 冒烟、重新生成 `result3.json`。
 > 注意：描述层不得影响 V/A；不要引入歌词路径；不要做段落角色硬规则；
 > 音色指纹与情绪向量是两个空间，别合并；`--whole` 只做参照，别把对账做成融合；

@@ -23,6 +23,10 @@ class InstrumentExternalSubsetTests(unittest.TestCase):
             self.assertIn("harp", harp["expansion_classes"].split("|"))
             piano = [row for row in rows if row["item_id"] == "2"][0]
             self.assertEqual(piano["benchmark_classes"].split("|"), ["guitar", "piano"])
+            dev_rows = subset.read_fsd50k(path, split="dev")
+            self.assertEqual(dev_rows[0]["split"], "dev")
+            self.assertEqual(dev_rows[0]["download_scope"], "dev_audio+metadata")
+            self.assertEqual(dev_rows[0]["audio_expected_path"], os.path.join("dev", "1.wav"))
 
     def test_balanced_selection_caps_total_and_reuses_multi_label_rows(self):
         rows = [

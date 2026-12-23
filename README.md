@@ -7,7 +7,7 @@ FFT、自相关、调性轮廓、WAV/AIFF/AU 解码全部自己实现，同样�
 
 - 运行环境：Python 3.8+
 - Python 依赖：无（只有 `gui.py` 可选依赖 PyQt5）
-- 版本：3.3.0（更新日志见 [CHANGELOG.md](CHANGELOG.md)）
+- 版本：3.3.3（更新日志见 [CHANGELOG.md](CHANGELOG.md)）
 - 支持素材：音频（WAV / AIFF / AU / 裸 PCM 原生支持；MP3 / FLAC / M4A / OGG 走本机 ffmpeg 转码）
 - 2.0.0 起只做音频分析；歌词与融合路径已归档到 [`archive/lyrics/`](archive/lyrics/README.md)
 
@@ -290,7 +290,7 @@ python lib/tools/sections_gen.py --duration 96 --bpm 128 --bars 4,4,8,8,8 \
 ```json
 {
   "source": "E:\\music\\段落对比.wav",
-  "version": "3.3.0",
+  "version": "3.3.3",
   "section_count": 2,
   "analysis": {
     "0": {
@@ -309,7 +309,7 @@ python lib/tools/sections_gen.py --duration 96 --bpm 128 --bars 4,4,8,8,8 \
     "arousal": 0.3578,
     "intensity": 0.3917,
     "confidence": 0.6784,
-    "energy": 0.4555,
+    "energy": 0.4557,
     "dominant": "伤感 / 激昂",
     "description": "伤感 / 激昂（难以区分）",
     "mixture": [["伤感", 0.4819], ["激昂", 0.2818], ["平静", 0.1416], ["紧张", 0.0947]],
@@ -333,7 +333,7 @@ python lib/tools/sections_gen.py --duration 96 --bpm 128 --bars 4,4,8,8,8 \
        "dominant": "伤感", "confidence": 0.679},
       {"index": 2, "title": "副歌", "start": 5.0, "end": 10.0, "share": 0.5, "weight_seconds": 5.0,
        "valence": 0.3244, "arousal": 0.6, "energy": 0.479,
-       "features": {"明亮度": 0.403, "颗粒": 0.768, "起音": 0.722, "低频": 0.331, "走向": 0.555},
+       "features": {"明亮度": 0.403, "颗粒": 0.768, "起音": 0.722, "低频": 0.331, "走向": 0.557},
        "dominant": "激昂", "confidence": 0.6778}
     ],
     "coverage": { "audio_duration": 10.0, "covered_duration": 10.0, "coverage_ratio": 1.0,
@@ -519,7 +519,7 @@ python lib/main.py 歌单目录/ --similar --by mood         # 换成"情绪像�
 ```json
 {
   "kind": "similarity",
-  "version": "3.3.0",
+  "version": "3.3.3",
   "by": "timbre",
   "dimensions": ["明亮度", "谐波性", "颗粒", "起音", "低频", "能量", "走向"],
   "files": [
@@ -1062,7 +1062,7 @@ python lib/tools/dev/mtg_stage2.py \
   组数、最大簇占比、单曲簇占比、簇内/簇间质心相似度、分离度、标签 Jaccard 提升；
 - 旧 313 首同门槛的聚类结构对照。
 
-当前结果：MTG 音色等权 AUC 约 **0.555**（旧 313 约 0.573），情绪二维 AUC 约 **0.510**（接近随机）；
+当前结果：MTG 音色等权 AUC 约 **0.557**（旧 313 约 0.573），情绪二维 AUC 约 **0.510**（接近随机）；
 音色 0.90/0.93 的簇粒度与旧语料相近，情绪 0.93 在 MTG 上明显更粗；所有门槛下标签 Jaccard 提升都很小。
 工具只报告结果，不修改默认门槛。
 
@@ -1191,7 +1191,7 @@ python lib/main.py 歌.mp3 --instruments --instrument-policy instrument_policy.j
 
 CLI 非空名单会覆盖策略文件中的同类名单；未知乐器名直接报错。默认名单为空，保持现有输出行为；全曲与段落使用同一策略。GUI 中的白/黑名单输入框为可编辑下拉框：可从 20 类乐器中选择并追加到逗号分隔名单，也可直接手动输入。
 
-### 外部评估目标类子集清单（3.3.0）
+### 外部评估目标类子集清单（3.3.3）
 
 本地没有 FSD50K / Slakh2100 数据，且当前环境无法访问 Zenodo/HuggingFace。先使用集合生成器，等用户手动下载 metadata 后生成待下载样本清单（不自动下载音频）：
 
@@ -1268,6 +1268,25 @@ target_subset_summary.json
 
 artifact 到期会被 GitHub 自动清理，避免长期占用存储。当前本地项目没有 `.git`，需要你先把工作流文件提交到 GitHub 仓库后手动触发。
 
+### GitHub Actions 下载 FSD50K dev 校准子集
+
+为避免直接使用 benchmark v1 调阈值，新增独立校准集工作流：
+
+```text
+.github/workflows/instrument-fsd50k-dev-calibration.yml
+Actions → Download FSD50K dev calibration subset → Run workflow
+```
+
+默认参数：
+
+- `fsd_max_total`：300
+- `fsd_max_per_class`：30
+- `threads`：8
+- `url_template`：`https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/dev/{item_id}.wav`
+- `retention_days`：7
+
+artifact `fsd50k-dev-calibration` 包含 dev 目标子集 tar、manifest、summary；只用于独立校准/验证，不与 benchmark v1 调参混用。
+
 ### GitHub Actions 下载 Slakh2100 test 子集
 
 `.github/workflows/instrument-slakh-download.yml` 提供同样的手动工作流，只下载 `mix.flac + all_src.mid`，不下载 stems：
@@ -1309,7 +1328,7 @@ MIDI 文件在 HF 的 Slakh 镜像中可能命名为 `all_src.mid`，路径与�
 - 服务器不支持 Range：自动回退为**多文件多线程**，并发文件数由 `--file-workers` 控制（默认 4），每个文件内部单线程流式下载并显示进度；
 - 断点续传：Range 模式保留 `.parts` 分块文件，重跑时跳过已完成分块。
 
-### 器乐稳健性审计（3.3.0）
+### 器乐稳健性审计（3.3.3）
 
 ```bash
 python lib/tools/dev/instrument_robustness.py \
@@ -1383,7 +1402,7 @@ python lib/tools/dev/instrument_external_audit.py --limit 120 --seconds 60
 - 正式外部域 benchmark（FSD50K / Slakh 目标类子集）；
 - 在新类别/新数据扩展前设置外部域准入门槛。
 
-#### 5. 置信度与窗口支持率多档位扫描（3.3.0）
+#### 5. 置信度与窗口支持率多档位扫描（3.3.3）
 
 ```bash
 python lib/tools/dev/instrument_gating_sweep.py --limit 120 --seconds 60
@@ -1399,7 +1418,7 @@ OpenMIC test 的 `min_confidence` 扫描：
 | 0.4 | **0.7034** | 0.6104 | 0.8298 | **0.6800** |
 | 0.5 | 0.6984 | 0.6422 | 0.7653 | 0.6711 |
 | 0.6 | 0.6749 | 0.6813 | 0.6686 | 0.6379 |
-| 0.7 | 0.6187 | 0.7509 | 0.5260 | 0.5555 |
+| 0.7 | 0.6187 | 0.7509 | 0.5260 | 0.5575 |
 | 0.8 | 0.5082 | 0.8280 | 0.3666 | 0.4097 |
 
 MTG 弱标签（120 首、60 秒）：
@@ -1409,7 +1428,52 @@ MTG 弱标签（120 首、60 秒）：
 - 单靠全局置信度和支持率门槛无法同时保住 OpenMIC 精度和外部域精度，阈值调高只是换取覆盖/召回；
 - 当前不修改默认 `min_confidence=0.5`、`min_window_support=0.5`；这些参数保留为显式控制项，后续需要正式外部域 benchmark 再做校准。
 
-结论：现有器乐模型在外部域和窗口一致性上仍不够稳健，下一步应继续加强稳健性机制，而不是继续扩大模型或直接接入新类别。
+### FSD50K / Slakh2100 外部 benchmark（3.3.3）
+
+外部样本到位后可运行：
+
+```bash
+python lib/tools/dev/instrument_external_benchmark.py \
+  --fsd-dir data\open_datasets\instrument_external\fsd50k \
+  --fsd-labels data\open_datasets\instrument_external\fsd50k_eval.csv \
+  --slakh-dir data\open_datasets\instrument_external\slakh2100 \
+  --out data\open_datasets\instrument_external
+```
+
+输出 `instrument_external_benchmark.json` / `.txt`，包含每类 support、precision、recall、F1。
+
+当前结果（外部 benchmark v1）：
+
+| 数据集 | 样本 | micro-F1 | precision | recall | mean_predicted | 说明 |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| FSD50K | 683 clips | 0.3172 | 0.2110 | 0.6388 | 3.34 | 当前模型可评估 10 类；FSD 标签为 smeared 标签 |
+| Slakh2100 | 40 tracks，前 60 秒 | 0.3822 | 0.3680 | 0.3976 | 6.73 | 标签由 all_src.mid MIDI program 推导（已用 mido 校验 40/40 一致）；仅 5 类 support≥20 |
+
+FSD50K 上模型 recall 尚可但 precision 明显偏低，外部域误报较多；Slakh 中 piano/guitar/synthesizer 等较强，但 Slakh 每类样本量不足，只有 bass、drums、guitar、piano、synthesizer 达到 support≥20，其他类别不能据此作正式结论。
+
+结论：外部 benchmark v1 已可复现，但模型仍未达到可宣布稳健性达标的程度；暂不扩展训练类别/数据，继续做校准、拒识和高质量外部验证。
+
+### 外部错误分析（3.3.3）
+
+```bash
+python lib/tools/dev/instrument_external_error_analysis.py \
+  --input data\open_datasets\instrument_external\instrument_external_benchmark.json \
+  --out data\open_datasets\instrument_external
+```
+
+输出 `instrument_external_error_analysis.json` / `.txt`。
+
+主要发现：
+
+- FSD50K 高置信误报：`piano` 428、`mallet_percussion` 369、`accordion` 169、`guitar` 149；FP 平均置信度 0.787，TP 平均置信度 0.817，置信度几乎无法区分；
+- FSD50K 漏检：`guitar` 58、`voice` 47、`trumpet` 34、`bass` 32；
+- Slakh 误报：`mallet_percussion` 26、`cello` 23、`clarinet` 17、`violin` 17、`flute` 16；漏检：`drums` 35、`bass` 31、`voice` 19、`guitar` 15；
+- Slakh TP 平均置信度 0.7611，FP 平均 0.6217，置信度有一定区分力，但高置信误报仍存在；
+- FSD50K 高置信误报的原始标签常是 `Harp`、`Harmonica`、`Mallet_percussion` 等未被当前 20 类模型完整覆盖的声源；
+- FSD50K 的 10 个当前模型类别未被其类表覆盖：`banjo`、`cello`、`clarinet`、`flute`、`mandolin`、`saxophone`、`synthesizer`、`trombone`、`ukulele`、`violin`；
+- 因此 FSD50K benchmark 只能验证 10 个当前类别，其余类别需依赖 Slakh 或其他外部数据。
+
+下一步应基于这些错误做标签/特征/模型定位，并建立与 benchmark 独立的校准集，不要用 benchmark 直接调阈值。
 
 ## JSON 提纯与压缩（`lib/tools/compact_json.py`）
 
@@ -1507,6 +1571,8 @@ music-mood-analysis/
 │           ├── instrument_external_audit.py # 外部域与长音频一致性
 │           ├── instrument_gating_sweep.py # 置信度/窗口支持率扫描
 │           ├── instrument_external_subset.py # FSD50K/Slakh 目标类清单生成
+│           ├── instrument_external_benchmark.py # FSD50K/Slakh 外部 benchmark
+│           ├── instrument_external_error_analysis.py # 外部 FP/FN 与标签分析
 │           ├── instrument_external_download.py # 单文件分块多线程/无 Range 多文件回退
 │           ├── tag_audit.py       # 场景标签触发率 / 覆盖率审计
 │           └── make_demo_audio.py # 生成 data/ 下的示例 WAV
@@ -1533,7 +1599,7 @@ music-mood-analysis/
 │   └── output/                # 运行产物（每次重建）
 ├── _trash/                    # 2026-12-13 清理移出的临时代码/产物，不参与构建（见其中 README）
 ├── backups/                   # 各版本代码快照（v1.1.0 起备份目录带版本号）
-└── tests/                     # 555 项单元测试（标准库 unittest）
+└── tests/                     # 558 项单元测试（标准库 unittest）
 ```
 
 ## 分析原理
@@ -1663,7 +1729,7 @@ FFT 是自己写的基 2 Cooley-Tukey；频谱全曲稀疏取 4~16 个分析窗�
 | 音级分散度 | 0.924 / 0.973 / 0.992 | 集中 0% · 较集中 0% · 较分散 1% · 分散 99% | 集中 9% · 较集中 36% · 较分散 41% · 分散 15%（0.92 / 0.97 / 0.99） |
 | 安静帧平坦度 | 0.239 / 0.401 / 0.597 | 干净 1% · 偏平 10% · 平坦 89% | 干净 24% · 偏平 49% · 平坦 28%（0.30 / 0.50） |
 | 削波比例 | p95 0.0054%，非零 13.6% | 无削波 99% · 轻微 1% · 明显 0% | 无削波 94% · 轻微 6% · 明显 1%（0.005% / 0.05%） |
-| 频谱平坦度（原谐波性，2.41.0 改名） | 0.237 / 0.391 / 0.555 | 清晰 0% · 为主 5% · 偏平 34% · 平坦 39% · 很平 21% | **保持**：平坦度档位仍保留，2.41.0 起归入「频谱」组并改名为频谱平坦度（阈值 0.08/0.20/0.35/0.50） |
+| 频谱平坦度（原谐波性，2.41.0 改名） | 0.237 / 0.391 / 0.557 | 清晰 0% · 为主 5% · 偏平 34% · 平坦 39% · 很平 21% | **保持**：平坦度档位仍保留，2.41.0 起归入「频谱」组并改名为频谱平坦度（阈值 0.08/0.20/0.35/0.50） |
 | 峰值 / 直流偏移 / 静音比例 | −8.2/−1.1/0 dBFS；0.00003/0.0010/0.0026；0/0.5%/2.8% | 余量 18% · 接近 45% · 贴顶 37%；正常 98% · 偏移 1% · 明显 0%；几乎无静音 95% · 有 4% · 较多 0% | **保持**（分布已合理；削波、直流、静音本身是稀疏事件，不为好看硬切分位） |
 
 分 stratum 的中位数也对得上：`S4_极慢静`、`S13_器乐独奏` 的平坦度最低（0.20 / 0.27），
@@ -1673,7 +1739,7 @@ FFT 是自己写的基 2 Cooley-Tukey；频谱全曲稀疏取 4~16 个分析窗�
 **谐波性重做与校准（2.41.0）**：旧「谐波性」= 1 − 平坦度，把密集混音误判为低谐波性（`test.mp3` 旧值 0.27，
 频谱图却满是谐波线）。改为每帧统计**谱峰功率占比**（高于中位幅度 3 倍的局部极大功率 / 20~2000 Hz 总功率），
 再对帧平均；在 293 首语料（`data/corpus/audit_harmonicity.json`）上分布 p1/p25/p50/p75/p95 =
-0.310 / 0.398 / 0.446 / 0.484 / 0.555，据此定档位（<0.34 / <0.40 / <0.45 / <0.50 / ≥0.50，占比 4 / 22 / 26 / 30 / 17%）
+0.310 / 0.398 / 0.446 / 0.484 / 0.557，据此定档位（<0.34 / <0.40 / <0.45 / <0.50 / ≥0.50，占比 4 / 22 / 26 / 30 / 17%）
 和坐标锚点 `AXIS_POINTS["谐波性"] = (0.31, 0.40, 0.445, 0.485, 0.54)`。效果：`test.mp3` 片段 0.49~0.52 → 坐标
 0.79~0.89（不再是 0.27）；白噪声 0.06 → 0；`noise.wav` 的描述从「频谱很平」变为「谐波稀疏」+ 频谱组的「频谱很平」。
 指纹七维里只有谐波性这一维变了：293 首上 0.89 切成约 32 簇、最大 36（0.88 → 22 簇/36，0.90 → 38 簇/25），
@@ -1824,7 +1890,7 @@ print(features.tempo_bpm, features.key_label, features.centroid_hz)
 
 ## 版本与更新日志
 
-当前版本 **3.3.0**，唯一来源是 `lib/mood/version.py`：`python lib/main.py --version` 会打印它，
+当前版本 **3.3.3**，唯一来源是 `lib/mood/version.py`：`python lib/main.py --version` 会打印它，
 单曲报告与分段文档的 JSON 顶层都带 `version` 字段。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 2.0.0 是破坏性版本：歌词与融合路径已移除并归档到 `archive/lyrics/`，
@@ -1847,7 +1913,7 @@ python dev/gui_smoke.py                   # 单独跑 GUI 冒烟（144 项，off
 python -m unittest discover -s tests -t . -v
 ```
 
-555 项：
+558 项：
 
 - **音频**：各种位深/声道/编码的解析（PCM、float、µ-law、A-law、AIFF/AIFC、AU、裸 PCM）、
   FFT 与朴素 DFT 对照、音高类与调式判定、节拍检测（含半速修正）、响度/亮度排序、静音与过短片段

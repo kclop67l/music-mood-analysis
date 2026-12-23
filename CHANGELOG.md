@@ -2,6 +2,55 @@
 
 版本号从 **1.0.0** 开始记录；此前的内部迭代不计入版本号，也不写入本日志。
 
+## [3.3.3] - 2026-12-23
+
+### 新增（外部标签核查与独立校准集准备）
+
+- Slakh MIDI 标签核查：
+  - 与 mido 对照校验 40/40 首曲目；
+  - 修复 SMF running status 解析，修正后程序集合与 mido 完全一致；
+  - 更新 Slakh benchmark：micro-F1 **0.3822**，precision 0.3680，recall 0.3976，macro-F1 0.2558；
+  - support≥20：bass/drums/guitar/piano 均 40，synthesizer 21；
+- FSD50K 高置信误报标签核查：
+  - 典型原始标签为 Harp、Harmonica、Mallet_percussion 等当前模型未覆盖或相近声源；
+  - FSD50K 仅覆盖当前 20 类中的 10 类；
+- 独立校准集：
+  - 新增 `.github/workflows/instrument-fsd50k-dev-calibration.yml`；
+  - `instrument_external_subset.py` 支持 `--fsd-split dev`，默认 300 clips / 每类 30；
+  - artifact `fsd50k-dev-calibration` 用于独立校准/验证，不与 benchmark v1 混用；
+- 测试 `unittest` 557 → **558**；版本 3.3.3。
+
+## [3.3.2] - 2026-12-23
+
+### 新增（外部 benchmark 错误分析）
+
+- 新增 `instrument_external_error_analysis.py`：
+  - 输出 top FP / top FN 类别、最高置信 FP 样例；
+  - 比较 TP 与 FP 的平均置信度；
+  - 列出 FSD50K mask 未覆盖的当前类别；
+  - 输出 `instrument_external_error_analysis.json` / `.txt`；
+- 结果：
+  - FSD50K FP：piano 428、mallet_percussion 369、accordion 169；TP 置信度 0.817 vs FP 0.787；
+  - FSD50K FN：guitar 58、voice 47、trumpet 34；
+  - Slakh FP：mallet_percussion 26、cello 23、clarinet 17、violin 17；FN：drums 35、bass 31、voice 19、guitar 15；
+  - FSD50K 未覆盖当前类别：banjo、cello、clarinet、flute、mandolin、saxophone、synthesizer、trombone、ukulele、violin；
+- 测试新增 `test_error_analysis_ranks_false_positives`，unittest 556 → **557**；版本 3.3.2。
+
+## [3.3.1] - 2026-12-23
+
+### 新增（FSD50K / Slakh 外部 benchmark）
+
+- 新增 `lib/tools/dev/instrument_external_benchmark.py`：
+  - FSD50K eval 评估：使用 smeared labels，mask 当前模型可评估的 10 类；
+  - Slakh2100 test 评估：从 `all_src.mid` 的 MIDI program 推导器乐集合；
+  - 输出每类 support、precision、recall、F1、status counts；
+- 结果：
+  - FSD50K（683 clips）：micro-F1 0.3172，precision 0.2110，recall 0.6388，mean_predicted 3.34；
+  - Slakh（40 tracks，60 秒）：micro-F1 0.3822，precision 0.3680，recall 0.3976，mean_predicted 6.73；
+  - Slakh 仅 bass/drums/guitar/piano/synthesizer 达到 support≥20；其他类别不作正式结论；
+- 修复 MIDI parser：MThd 头长度偏移、meta/sysex 后 running status 清除；
+- 测试新增 `test_midi_program_parser_after_meta_events`，unittest 555 → **556**；版本 3.3.1。
+
 ## [3.3.0] - 2026-12-22
 
 ### 新增（GitHub Actions 下载 Slakh2100 test 子集）
