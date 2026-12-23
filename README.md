@@ -7,7 +7,7 @@ FFT、自相关、调性轮廓、WAV/AIFF/AU 解码全部自己实现，同样�
 
 - 运行环境：Python 3.8+
 - Python 依赖：无（只有 `gui.py` 可选依赖 PyQt5）
-- 版本：3.5.0（更新日志见 [CHANGELOG.md](CHANGELOG.md)）
+- 版本：3.5.1（更新日志见 [CHANGELOG.md](CHANGELOG.md)）
 - 支持素材：音频（WAV / AIFF / AU / 裸 PCM 原生支持；MP3 / FLAC / M4A / OGG 走本机 ffmpeg 转码）
 - 2.0.0 起只做音频分析；歌词与融合路径已归档到 [`archive/lyrics/`](archive/lyrics/README.md)
 
@@ -290,7 +290,7 @@ python lib/tools/sections_gen.py --duration 96 --bpm 128 --bars 4,4,8,8,8 \
 ```json
 {
   "source": "E:\\music\\段落对比.wav",
-  "version": "3.5.0",
+  "version": "3.5.1",
   "section_count": 2,
   "analysis": {
     "0": {
@@ -519,7 +519,7 @@ python lib/main.py 歌单目录/ --similar --by mood         # 换成"情绪像�
 ```json
 {
   "kind": "similarity",
-  "version": "3.5.0",
+  "version": "3.5.1",
   "by": "timbre",
   "dimensions": ["明亮度", "谐波性", "颗粒", "起音", "低频", "能量", "走向"],
   "files": [
@@ -1191,7 +1191,7 @@ python lib/main.py 歌.mp3 --instruments --instrument-policy instrument_policy.j
 
 CLI 非空名单会覆盖策略文件中的同类名单；未知乐器名直接报错。默认名单为空，保持现有输出行为；全曲与段落使用同一策略。GUI 中的白/黑名单输入框为可编辑下拉框：可从 20 类乐器中选择并追加到逗号分隔名单，也可直接手动输入。
 
-### 外部评估目标类子集清单（3.5.0）
+### 外部评估目标类子集清单（3.5.1）
 
 本地没有 FSD50K / Slakh2100 数据，且当前环境无法访问 Zenodo/HuggingFace。先使用集合生成器，等用户手动下载 metadata 后生成待下载样本清单（不自动下载音频）：
 
@@ -1328,7 +1328,7 @@ MIDI 文件在 HF 的 Slakh 镜像中可能命名为 `all_src.mid`，路径与�
 - 服务器不支持 Range：自动回退为**多文件多线程**，并发文件数由 `--file-workers` 控制（默认 4），每个文件内部单线程流式下载并显示进度；
 - 断点续传：Range 模式保留 `.parts` 分块文件，重跑时跳过已完成分块。
 
-### 器乐稳健性审计（3.5.0）
+### 器乐稳健性审计（3.5.1）
 
 ```bash
 python lib/tools/dev/instrument_robustness.py \
@@ -1402,7 +1402,7 @@ python lib/tools/dev/instrument_external_audit.py --limit 120 --seconds 60
 - 正式外部域 benchmark（FSD50K / Slakh 目标类子集）；
 - 在新类别/新数据扩展前设置外部域准入门槛。
 
-#### 5. 置信度与窗口支持率多档位扫描（3.5.0）
+#### 5. 置信度与窗口支持率多档位扫描（3.5.1）
 
 ```bash
 python lib/tools/dev/instrument_gating_sweep.py --limit 120 --seconds 60
@@ -1428,7 +1428,7 @@ MTG 弱标签（120 首、60 秒）：
 - 单靠全局置信度和支持率门槛无法同时保住 OpenMIC 精度和外部域精度，阈值调高只是换取覆盖/召回；
 - 当前不修改默认 `min_confidence=0.5`、`min_window_support=0.5`；这些参数保留为显式控制项，后续需要正式外部域 benchmark 再做校准。
 
-### 特征层 v2 实验（3.5.0）
+### 特征层 v2 实验（3.5.1）
 
 新增实验特征模块：
 
@@ -1468,7 +1468,16 @@ python lib\tools\dev\train_instruments.py `
 
 当前 `features_v2` 仍是实验特征，不接入生产推理；只有 v2 候选在 OpenMIC val/test + FSD dev 上验证通过后才会进入默认模型。
 
-### 训练策略候选实验（3.5.0）
+v2 训练验收结果（2026-12-23）：
+
+| 模型 | OpenMIC val micro-F1 | val mAP | test micro-F1 | test mAP | FSD dev F1 | dev precision | dev recall | dev mAP |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| v1 基线 | 0.7220 | 0.6791 | 0.7004 | 0.6706 | 0.2896 | 0.1860 | 0.6536 | 0.3151 |
+| v2（54 维） | 0.7135 | 0.6676 | 0.7011 | 0.6616 | 0.2809 | 0.1814 | 0.6214 | 0.3009 |
+
+v2 仅在 test micro-F1 上基本持平（+0.0007），OpenMIC val、mAP 和 FSD dev 均退化；因此不替换生产模型，benchmark v1 未用于本轮选择。该结果满足“当前全流程验证后误差仍大”的条件，可启动“器乐新思路”独立分叉实验。
+
+### 训练策略候选实验（3.5.1）
 
 `train_instruments.py` 新增：
 
@@ -1501,7 +1510,7 @@ python lib/tools/dev/instrument_training_experiments.py \
 - 生产模型和默认训练参数保持不变；
 - 下一阶段应转向**特征提取/域适应**，而不是继续只调正则化和正样本权重。
 
-### FSD50K / Slakh2100 外部 benchmark（3.5.0）
+### FSD50K / Slakh2100 外部 benchmark（3.5.1）
 
 外部样本到位后可运行：
 
@@ -1526,7 +1535,7 @@ FSD50K 上模型 recall 尚可但 precision 明显偏低，外部域误报较多
 
 结论：外部 benchmark v1 已可复现，但模型仍未达到可宣布稳健性达标的程度；暂不扩展训练类别/数据，继续做校准、拒识和高质量外部验证。
 
-### 外部错误分析（3.5.0）
+### 外部错误分析（3.5.1）
 
 ```bash
 python lib/tools/dev/instrument_external_error_analysis.py \
@@ -1548,7 +1557,7 @@ python lib/tools/dev/instrument_external_error_analysis.py \
 
 下一步应基于这些错误做标签/特征/模型定位，并建立与 benchmark 独立的校准集，不要用 benchmark 直接调阈值。
 
-### FSD50K dev 外部校准（3.5.0）
+### FSD50K dev 外部校准（3.5.1）
 
 在 dev 校准集（300 clips）上运行校准：
 
@@ -1997,7 +2006,7 @@ print(features.tempo_bpm, features.key_label, features.centroid_hz)
 
 ## 版本与更新日志
 
-当前版本 **3.5.0**，唯一来源是 `lib/mood/version.py`：`python lib/main.py --version` 会打印它，
+当前版本 **3.5.1**，唯一来源是 `lib/mood/version.py`：`python lib/main.py --version` 会打印它，
 单曲报告与分段文档的 JSON 顶层都带 `version` 字段。变更明细见 [CHANGELOG.md](CHANGELOG.md)。
 
 2.0.0 是破坏性版本：歌词与融合路径已移除并归档到 `archive/lyrics/`，

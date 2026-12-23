@@ -1,6 +1,6 @@
 # 交接文档（HANDOFF）
 
-> 用途：给新对话/新协作者接手后续工作。当前版本 **3.5.0**，562 项测试。
+> 用途：给新对话/新协作者接手后续工作。当前版本 **3.5.1**，562 项测试。
 > 读完这一份即可继续干活；细节以代码、`README.md`、`CHANGELOG.md` 为准。
 > 最近一次快照：`backups/mood-snapshot-v2.13.1-20261213-1030/`（2.13.1 完成态）。
 > 说明：2.6.0 没有单独快照，它的基线是 `backups/mood-snapshot-v2.5.0-20261212-1925/`。
@@ -12,7 +12,7 @@
 并列判定、细分标签、场景标签、逐段分析、动态走向、音色描述与音色指纹（相似度检索）。
 默认情绪分析无机器学习、无第三方依赖（只有可选的 `gui.py` 需要 PyQt5）、不联网、结果确定；3.0.0 起另有默认关闭的纯 Python OpenMIC 器乐多标签模型。
 
-- 版本：`lib/mood/version.py` 是唯一来源，当前 `3.5.0`；`python lib/main.py --version`。
+- 版本：`lib/mood/version.py` 是唯一来源，当前 `3.5.1`；`python lib/main.py --version`。
 - 2.0.0 起**只做音频**；歌词与融合路径归档在 `archive/lyrics/`，可运行的 1.1.0 快照在
   `backups/mood-snapshot-v1.1.0-20261211-2018/`。不要重新引入歌词路径。
 - 测试：562 项，`python -m unittest discover -s tests -t .`
@@ -642,6 +642,13 @@ HANDOFF.md              # 本文件
   - 全量 20,000 条提取耗时较长，留给用户手动执行；
   - 当前 v2 不接入生产推理，未训练 v2 模型；
   - 测试新增 1 项，unittest 561 → 562；版本 3.5.0。
+- **已完成（3.5.1）**：v2 特征全流程验证：
+  - 全量 20,000 条 features-v2 提取完成（0 错误）；
+  - v2 模型（54 维）OpenMIC val micro-F1 0.7135 / mAP 0.6676；test micro-F1 0.7011 / mAP 0.6616；
+  - 相比 v1：test micro-F1 +0.0007，但 val micro-F1 −0.0085、val mAP −0.0115、test mAP −0.0090；
+  - FSD dev v2 F1 0.2809 / precision 0.1814 / recall 0.6214 / mAP 0.3009，均低于 v1 0.2896/0.1860/0.6536/0.3151；
+  - 不替换生产模型，benchmark v1 未触碰；达到启动“器乐新思路”的条件；
+  - 版本 3.5.1，测试数仍 562。
 - **不做段落角色**（已决定用多维度数据呈现替代）。
 - 候选方向（建议 2.23.0 起）：
   1. **开放接口 / 自定义情绪规则**：完整评估、差距清单、分期与 ruleset 草案见 `ROADMAP.md`
@@ -707,7 +714,7 @@ HANDOFF.md              # 本文件
   **别用它校准动态范围**；4'33" 是静音（能量 0），统计时留意。
 - 整首审计（`--full`）的产物是 `data/corpus/audit_full.json`；它和 60 秒版 `audit.json` 的差异
   主要在后段 build（走向）与整曲动态范围，定走向阈值用它。
-- 测试里版本号硬编码在 `tests/test_cli.py`、`tests/test_sections.py`、`test_tags.py`（当前 `"3.5.0"`），
+- 测试里版本号硬编码在 `tests/test_cli.py`、`tests/test_sections.py`、`test_tags.py`（当前 `"3.5.1"`），
   升版本时要一起改。
 - **浏览器：别在受限 shell 里拉 Chromium。** 本机只有 Edge（没有 Chrome）。在工作区沙箱下启动
   headless Edge 会死在 crashpad `OpenProcess`（0x5）与 `FATAL mojo platform_channel`，加
@@ -779,7 +786,7 @@ python dev/gui_smoke.py                             # GUI 冒烟（144 项，不
 > (a) 标签三层化（`待办事项/标签三层化（物理-感受-构念）.md`）：加 tier、构念引擎、证据链；
 >     能量/走向/库模式/动态分档已在 2.10–2.13 校准，构念阈值在设计时再定；
 > (b) 可选：库模式索引同时带两套向量；两套向量的权重校准（目前等权）。
-> 动手前按约定备份到 `backups/mood-snapshot-v3.5.0-<时间>/`，完成后升版本、写 CHANGELOG、
+> 动手前按约定备份到 `backups/mood-snapshot-v3.5.1-<时间>/`，完成后升版本、写 CHANGELOG、
 > 跑全量测试与 viewer 冒烟、重新生成 `result3.json`。
 > 注意：描述层不得影响 V/A；不要引入歌词路径；不要做段落角色硬规则；
 > 音色指纹与情绪向量是两个空间，别合并；`--whole` 只做参照，别把对账做成融合；

@@ -1,6 +1,6 @@
 # API 参考 · Python 库接口
 
-> 基线 **3.5.0**（`mood.__version__`）。核心包在 `lib/mood/`，工具函数在 `lib/tools/`，
+> 基线 **3.5.1**（`mood.__version__`）。核心包在 `lib/mood/`，工具函数在 `lib/tools/`，
 > 测试/示例用的合成器在 `lib/tools/dev/synth.py`。
 > 命令行用法见 [README.md](README.md)；本文只讲 `import` 之后能调什么、返回什么。
 
