@@ -26,7 +26,8 @@ def _log(message):
     sys.stderr.flush()
 
 
-def load_data(manifest_path, features_path, limit=0):
+def load_data(manifest_path, features_path, limit=0, feature_names=None):
+    feature_names = feature_names or FEATURE_NAMES
     with open(os.path.join(os.path.dirname(manifest_path), "openmic_classes.json"),
               encoding="utf-8") as handle:
         classes = json.load(handle)["classes"]
@@ -42,7 +43,7 @@ def load_data(manifest_path, features_path, limit=0):
             if not item.get("ok") or not windows:
                 continue
             vectors = [window.get("features") or [] for window in windows]
-            if not vectors or any(len(vector) != len(FEATURE_NAMES) for vector in vectors):
+            if not vectors or any(len(vector) != len(feature_names) for vector in vectors):
                 continue
             if len(vectors) == 1:
                 vector = vectors[0]
@@ -391,6 +392,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="OpenMIC 器乐多标签训练")
     parser.add_argument("--manifest", default=os.path.join(DEFAULT_DIR, "openmic_manifest.csv"))
     parser.add_argument("--features", default=os.path.join(DEFAULT_DIR, "openmic_features.jsonl"))
+    parser.add_argument("--feature-set", choices=("v1", "v2"), default="v1",
+                        help="特征版本：v1=42 维，v2=54 维实验特征")
     parser.add_argument("--out", default=DEFAULT_DIR)
     parser.add_argument("--hidden", type=int, default=32)
     parser.add_argument("--epochs", type=int, default=20)
@@ -402,7 +405,15 @@ def main(argv=None):
     parser.add_argument("--pos-weight-power", type=float, default=1.0)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args(argv)
-    classes, rows = load_data(args.manifest, args.features, args.limit)
+    if args.feature_set == "v2":
+        from instruments import features_v2 as instrument_features_v2
+        feature_names = instrument_features_v2.FEATURE_NAMES
+        feature_version = instrument_features_v2.FEATURE_VERSION
+    else:
+        feature_names = FEATURE_NAMES
+        feature_version = FEATURE_VERSION
+    classes, rows = load_data(args.manifest, args.features, args.limit,
+                              feature_names=feature_names)
     if not rows:
         _log("没有可用样本")
         return 2
@@ -412,7 +423,7 @@ def main(argv=None):
         len(rows), sum(1 for row in rows if row["split"] == "train"),
         sum(1 for row in rows if row["split"] == "val"),
         sum(1 for row in rows if row["split"] == "test"),
-        len(FEATURE_NAMES), len(classes)))
+        len(feature_names), len(classes)))
     os.makedirs(args.out, exist_ok=True)
     log_path = os.path.join(args.out, "instrument_training.log")
     def log(message):
@@ -427,8 +438,8 @@ def main(argv=None):
         "kind": "instrument-model",
         "version": __version__,
         "model_type": "mlp",
-        "feature_version": FEATURE_VERSION,
-        "feature_names": list(FEATURE_NAMES),
+        "feature_version": feature_version,
+        "feature_names": list(feature_names),
         "classes": classes,
         "hidden": args.hidden,
         "feature_mean": mean,

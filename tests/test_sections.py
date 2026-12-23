@@ -348,7 +348,7 @@ class AnalyzeTest(unittest.TestCase):
         document = self._document()
         self.assertEqual(sorted(document.keys()),
                          ["analysis", "finalReport", "section_count", "source", "version"])
-        self.assertEqual(document["version"], "3.4.0")
+        self.assertEqual(document["version"], "3.5.0")
         self.assertEqual(document["section_count"], 2)
         self.assertEqual(document["analysis"]["0"]["title"], "主歌")
         self.assertEqual(document["analysis"]["1"]["range"], "5-10")

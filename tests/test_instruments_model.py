@@ -2,6 +2,7 @@ import unittest
 
 from instruments import INSTRUMENT_LABELS, OPENMIC_CLASSES
 from instruments import features as instrument_features
+from instruments import features_v2 as instrument_features_v2
 from instruments import inference as instrument_inference
 from instruments import model as instrument_model
 from tools.dev import train_instruments
@@ -72,6 +73,15 @@ class InstrumentModelTests(unittest.TestCase):
     def test_instrument_chinese_labels_complete(self):
         self.assertEqual(set(INSTRUMENT_LABELS), set(OPENMIC_CLASSES))
         self.assertTrue(all(INSTRUMENT_LABELS[name] for name in OPENMIC_CLASSES))
+
+    def test_features_v2_extends_v1(self):
+        self.assertEqual(len(instrument_features_v2.FEATURE_NAMES),
+                         len(instrument_features.FEATURE_NAMES) +
+                         len(instrument_features_v2.HIGH_FEATURES))
+        vector = instrument_features_v2.feature_vector_v2(
+            [0.0] * len(instrument_features.FEATURE_NAMES),
+            [0.0] * len(instrument_features_v2.HIGH_FEATURES))
+        self.assertEqual(len(vector), len(instrument_features_v2.FEATURE_NAMES))
 
     def test_descriptor_axes_from_vector(self):
         values = [0.0] * len(instrument_features.FEATURE_NAMES)

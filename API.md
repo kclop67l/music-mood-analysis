@@ -1,6 +1,6 @@
 # API 参考 · Python 库接口
 
-> 基线 **3.4.0**（`mood.__version__`）。核心包在 `lib/mood/`，工具函数在 `lib/tools/`，
+> 基线 **3.5.0**（`mood.__version__`）。核心包在 `lib/mood/`，工具函数在 `lib/tools/`，
 > 测试/示例用的合成器在 `lib/tools/dev/synth.py`。
 > 命令行用法见 [README.md](README.md)；本文只讲 `import` 之后能调什么、返回什么。
 
@@ -198,7 +198,9 @@ print(report.dominant, report.valence)
 | `instruments.inference` | `analyze_audio(path, model_path=None, window_seconds=10.0, hop_seconds=5.0, max_windows=0, aggregate="mean", min_confidence=0.5, top_k=5, include_windows=False, start=None, end=None, source=None, whitelist=None, blacklist=None, policy_path=None, min_window_support=0.5)`；滑窗推理、区间推理、黑白名单过滤、窗口支持率门槛、证据不足状态与组合解码 |
 | `instruments.policy` | `parse_names(value)`、`load_policy(path)`、`resolve_policy(classes, whitelist=None, blacklist=None, policy_path=None)`、`is_allowed(name, policy)`；黑名单优先、未知类别报错 |
 | `instruments.model` | `normalize(vector, mean, std)`、`forward(model, vector)`、`decode(model, probabilities, min_confidence=0.0)`、`load(path)`；输出 20 类 sigmoid 概率并按阈值解码为器乐组合 |
+| `tools.dev.openmic_features_v2` | OpenMIC `instrument-features-v2` 缓存提取；CLI：`--manifest`、`--out`、`--jobs`、`--window-seconds`、`--hop-seconds`、`--max-windows`、`--limit`；输出 `openmic_features_v2.jsonl` |
 | `tools.dev.instrument_training_experiments` | `load_dev_features`、`evaluate_dev`、`CONFIGS`；CLI：`--config`、`--epochs`、`--out`、`--dev-limit`；在 OpenMIC val/test + FSD dev 上比较训练策略候选，不使用 benchmark v1 |
+| `instruments.features_v2` | `FEATURE_VERSION="instrument-features-v2"`、`FEATURE_NAMES`、`HIGH_FEATURES`、`feature_vector_v2`、`extract_windows_v2`、`extract_file_v2`；v1 42 维 + 12 维高采样率频谱特征，仅实验用 |
 | `tools.dev.train_instruments` | `load_data`、`normalize_rows`、`evaluate`、`calibrate`、`train`；CLI：`--manifest`、`--features`、`--out`、`--hidden`、`--epochs`、`--batch-size`、`--lr`、`--l2`、`--seed`、`--limit` |
 | `instruments.features` | `feature_vector(features)`、`descriptor_axes_from_vector(values)`、`window_specs(duration, window_seconds=10.0, hop_seconds=5.0, max_windows=0, start=None, end=None)`、`extract_windows(..., start=None, end=None, source=None)`、`extract_file(..., start=None, end=None, source=None)`、`aggregate_windows`；特征 schema `instrument-features-v1`（30 项基础量 + 12 维 chroma） |
 | `tools.dev.instrument_robustness` | 校准、拒识/覆盖率、描述轴增益审计；CLI：`--manifest`、`--features`、`--model`、`--out`、`--hidden`、`--epochs`、`--limit`、`--skip-descriptor` |
@@ -282,5 +284,5 @@ print(r2.audio["tempo_source"], r2.audio["key_source"])     # manual manual
 - 默认数据路径依赖项目根：`tools.dev.corpus_audit` 默认读 `<根>/data/corpus/seed_queries_v2.csv`，
   `tools.dev.make_demo_audio` 固定写 `<根>/data/...`；纯函数调用时显式传路径即可绕开。
 - 版本号唯一来源：`lib/mood/version.py` → `mood.__version__`；报告/文档顶层都带 `version`。
-- 测试：`python -m unittest discover -s tests -t .`（561 项，其中直接调用本文多数函数）；
+- 测试：`python -m unittest discover -s tests -t .`（562 项，其中直接调用本文多数函数）；
   一条命令跑全部：`python dev/run_checks.py`。
