@@ -1,0 +1,70 @@
+name: Download Slakh2100 train calibration subset
+
+on:
+  workflow_dispatch:
+    inputs:
+      scan_tracks:
+        description: "Train tracks whose MIDI is inspected"
+        required: false
+        default: "300"
+      per_class:
+        description: "Max selected tracks per target class"
+        required: false
+        default: "4"
+      max_tracks:
+        description: "Max selected train tracks"
+        required: false
+        default: "48"
+      threads:
+        description: "Per-file download threads"
+        required: false
+        default: "8"
+      retention_days:
+        description: "Artifact retention days"
+        required: false
+        default: "7"
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build Slakh train calibration manifest
+        run: |
+          python lib/tools/dev/instrument_slakh_train_subset.py \
+            --host "https://huggingface.co" \
+            --out-dir data/open_datasets/instrument_external/slakh_train \
+            --scan-tracks "${{ inputs.scan_tracks }}" \
+            --per-class "${{ inputs.per_class }}" \
+            --max-tracks "${{ inputs.max_tracks }}"
+
+      - name: Download selected train mix and MIDI
+        run: |
+          python lib/tools/dev/instrument_external_download.py \
+            --manifest data/open_datasets/instrument_external/slakh_train/slakh_train_manifest.csv \
+            --out-dir download/slakh_train \
+            --threads "${{ inputs.threads }}" \
+            --chunk-size 1048576 \
+            --file-workers 4
+
+      - name: Package train calibration clips
+        run: |
+          tar -czf slakh_train_calibration.tar.gz -C download/slakh_train .
+
+      - name: Upload short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: slakh-train-calibration
+          path: |
+            slakh_train_calibration.tar.gz
+            data/open_datasets/instrument_external/slakh_train/slakh_train_manifest.csv
+            data/open_datasets/instrument_external/slakh_train/slakh_train_subset_summary.json
+          retention-days: ${{ inputs.retention_days }}
