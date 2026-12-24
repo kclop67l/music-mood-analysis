@@ -93,6 +93,9 @@ def main(argv=None):
         tp = fp = fn = 0
         kept = rejected = 0
         checks_pass = 0
+        piano_candidates = 0
+        demoted_true = 0
+        demoted_false = 0
         for item in items:
             vector = _mean(item["windows"])
             window_probs = [instrument_model.forward(model, window) for window in item["windows"]]
@@ -101,6 +104,8 @@ def main(argv=None):
             keep, probability, passed, checks, _lookup = apply_gate(
                 probabilities, vector, thresholds, args.min_confidence, piano_index)
             target = "piano" in (item.get("expected") or [])
+            if probability >= args.min_confidence:
+                piano_candidates += 1
             if passed:
                 checks_pass += 1
             if keep:
@@ -113,12 +118,19 @@ def main(argv=None):
                 rejected += 1
                 if target:
                     fn += 1
+                    demoted_true += 1
+                elif probability >= args.min_confidence:
+                    demoted_false += 1
         precision = tp / float(tp + fp) if tp + fp else 0.0
         recall = tp / float(tp + fn) if tp + fn else 0.0
         f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
         report[label] = {
-            "samples": len(items), "tp": tp, "fp": fp, "fn": fn,
+            "samples": len(items), "piano_candidates": piano_candidates,
+            "tp": tp, "fp": fp, "fn": fn,
             "kept": kept, "rejected": rejected, "evidence_pass": checks_pass,
+            "demoted_true_piano": demoted_true,
+            "demoted_false_piano": demoted_false,
+            "demotion": "keyboard_mallet + needs_review (not silent deletion)",
             "precision": round(precision, 4), "recall": round(recall, 4),
             "f1": round(f1, 4),
         }
