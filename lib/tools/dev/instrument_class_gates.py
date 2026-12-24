@@ -36,7 +36,7 @@ DEFAULT_THRESHOLDS = {
     "flute": 0.2,
     "mandolin": 0.4,
     "saxophone": 0.2,
-    "synthesizer": 0.4,
+    "synthesizer": 0.67,
     "trombone": 0.4,
     "ukulele": 0.6,
     "violin": 0.4,
@@ -179,11 +179,9 @@ def evidence_score(name, vector):
         return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "synthesizer":
         checks = {
-            "zcr": features.get("zcr", 1e9) <= 750.0,
-            "centroid_hz": features.get("centroid_hz", 1e9) <= 550.0,
-            "low_ratio": features.get("low_ratio", 0.0) >= 0.35,
-            "noise_low_ratio": features.get("noise_low_ratio", 0.0) >= 0.45,
-            "decay_s": features.get("decay_s", 1e9) <= 0.25,
+            "harmonic_ratio": features.get("harmonic_ratio", 0.0) >= 0.52,
+            "noise_residual_ratio": features.get("noise_residual_ratio", 1.0) <= 0.48,
+            "noise_high_ratio": features.get("noise_high_ratio", 1.0) <= 0.09,
         }
         return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "trombone":
