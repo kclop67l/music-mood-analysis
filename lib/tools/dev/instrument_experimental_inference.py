@@ -81,6 +81,7 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
                                else "per_class"),
         "evidence_thresholds": {name: class_gates.threshold_for(name)
                                 for name in class_gates.ENABLED},
+        "archived_classes": list(class_gates.ARCHIVED),
         "windows": len(windows),
         "resolved": resolved,
         "families": families,

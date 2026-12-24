@@ -14,9 +14,10 @@ ENABLED = (
     "piano", "organ", "mallet_percussion", "guitar", "bass", "cymbals",
     "trumpet", "drums", "voice",
 )
+ARCHIVED = ("mandolin", "ukulele")
 DRAFT_ONLY = (
-    "accordion", "banjo", "cello", "clarinet", "flute", "mandolin",
-    "saxophone", "synthesizer", "trombone", "ukulele", "violin",
+    "accordion", "banjo", "cello", "clarinet", "flute",
+    "saxophone", "synthesizer", "trombone", "violin",
 )
 DEFAULT_THRESHOLDS = {
     "piano": 0.6,
@@ -239,6 +240,6 @@ def family_members(name):
     return list(FAMILIES.get(family, ()))
 
 
-__all__ = ["ENABLED", "DRAFT_ONLY", "FAMILIES", "DEFAULT_THRESHOLDS",
+__all__ = ["ENABLED", "DRAFT_ONLY", "ARCHIVED", "FAMILIES", "DEFAULT_THRESHOLDS",
            "evidence_score", "evidence_checks", "threshold_for",
            "family_for", "family_members"]
