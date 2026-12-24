@@ -25,11 +25,11 @@ def _lookup(vector):
     return {name: value for name, value in zip(features_v3.FEATURE_NAMES, vector)}
 
 
-def evidence_checks(name, vector):
+def evidence_score(name, vector):
     features = _lookup(vector)
     if name == "piano":
-        passed, checks, _ = piano_gate.piano_evidence(vector)
-        return passed, checks
+        _passed, checks, _ = piano_gate.piano_evidence(vector)
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "organ":
         checks = {
             "attack_ms": features.get("attack_ms", 0.0) >= 40.0,
@@ -38,7 +38,7 @@ def evidence_checks(name, vector):
             "high_ratio": features.get("high_ratio", 0.0) <= 0.30,
             "zcr": features.get("zcr", 0.0) <= 1500.0,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "mallet_percussion":
         checks = {
             "attack_ms": features.get("attack_ms", 0.0) <= 30.0,
@@ -46,7 +46,7 @@ def evidence_checks(name, vector):
             "harmonic_ratio": features.get("harmonic_ratio", 0.0) >= 0.60,
             "partial_entropy": features.get("partial_entropy", 1.0) <= 0.30,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "guitar":
         checks = {
             "low_ratio": features.get("low_ratio", 0.0) >= 0.35,
@@ -54,14 +54,14 @@ def evidence_checks(name, vector):
             "zcr": features.get("zcr", 1e9) <= 800.0,
             "harmonic_ratio": features.get("harmonic_ratio", 0.0) >= 0.65,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "bass":
         checks = {
             "low_ratio": features.get("low_ratio", 0.0) >= 0.45,
             "centroid_hz": features.get("centroid_hz", 1e9) <= 450.0,
             "noise_low_ratio": features.get("noise_low_ratio", 0.0) >= 0.5,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "cymbals":
         checks = {
             "noise_high_ratio": features.get("noise_high_ratio", 0.0) >= 0.35,
@@ -69,7 +69,7 @@ def evidence_checks(name, vector):
             "noise_residual_ratio": features.get("noise_residual_ratio", 0.0) >= 0.6,
             "zcr": features.get("zcr", 0.0) >= 1500.0,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "trumpet":
         checks = {
             "attack_ms": features.get("attack_ms", 0.0) >= 40.0,
@@ -77,24 +77,29 @@ def evidence_checks(name, vector):
             "high_ratio": features.get("high_ratio", 0.0) >= 0.35,
             "low_ratio": features.get("low_ratio", 1.0) <= 0.08,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "drums":
         checks = {
             "low_ratio": features.get("low_ratio", 0.0) >= 0.15,
             "silence_ratio": features.get("silence_ratio", 0.0) >= 0.05,
             "zcr": features.get("zcr", 1e9) <= 1000.0,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name == "voice":
         checks = {
             "harmonic_ratio": features.get("harmonic_ratio", 1.0) <= 0.45,
             "zcr": features.get("zcr", 0.0) >= 1300.0,
             "harmonicity": features.get("harmonicity", 1.0) <= 0.40,
         }
-        return all(checks.values()), checks
+        return sum(1 for value in checks.values() if value) / float(len(checks)), checks
     if name in DRAFT_ONLY:
-        return True, {"draft_only": True}
-    return True, {}
+        return 1.0, {"draft_only": True}
+    return 1.0, {}
+
+
+def evidence_checks(name, vector, threshold=1.0):
+    score, checks = evidence_score(name, vector)
+    return score >= float(threshold), checks
 
 
 def family_for(name):
@@ -109,5 +114,5 @@ def family_members(name):
     return list(FAMILIES.get(family, ()))
 
 
-__all__ = ["ENABLED", "DRAFT_ONLY", "FAMILIES", "evidence_checks",
-           "family_for", "family_members"]
+__all__ = ["ENABLED", "DRAFT_ONLY", "FAMILIES", "evidence_score",
+           "evidence_checks", "family_for", "family_members"]
