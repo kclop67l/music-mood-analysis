@@ -12,7 +12,7 @@ if LIB not in sys.path:
 from instruments import features_v3  # noqa: E402
 from instruments import model as instrument_model  # noqa: E402
 from mood.version import __version__  # noqa: E402
-from tools.dev import instrument_piano_gate as piano_gate  # noqa: E402
+from tools.dev import instrument_class_gates as class_gates  # noqa: E402
 
 ROOT = os.path.dirname(LIB)
 DEFAULT_MODEL = os.path.join(ROOT, "data", "open_datasets", "openmic_2018",
@@ -37,26 +37,32 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
     thresholds = model.get("thresholds") or [0.5] * len(model["classes"])
     resolved = []
     needs_review = []
-    families = []
+    families = {}
+    family_members = ["piano", "organ", "accordion", "mallet_percussion"]
     for index, name in enumerate(model["classes"]):
         threshold = max(float(thresholds[index]), float(min_confidence))
         if probabilities[index] < threshold:
             continue
-        if name == "piano":
-            passed, checks, _lookup = piano_gate.piano_evidence(vector)
+        if name in class_gates.ENABLED:
+            passed, checks = class_gates.evidence_checks(name, vector)
             if not passed:
                 needs_review.append({
-                    "candidate": "piano",
+                    "candidate": name,
                     "confidence": round(probabilities[index], 4),
-                    "reason": "missing_piano_evidence",
+                    "reason": "missing_%s_evidence" % name,
                     "checks": checks,
                 })
-                families.append({
-                    "family": "keyboard_mallet",
-                    "members": ["piano", "organ", "accordion", "mallet_percussion"],
-                    "reason": "piano_evidence_missing",
-                    "source_candidate": "piano",
-                })
+                family = class_gates.family_for(name)
+                if family:
+                    record = families.setdefault(family, {
+                        "family": family, "members": family_members,
+                        "reasons": [], "source_candidates": [],
+                    })
+                    reason = "%s_evidence_missing" % name
+                    if reason not in record["reasons"]:
+                        record["reasons"].append(reason)
+                    if name not in record["source_candidates"]:
+                        record["source_candidates"].append(name)
                 continue
         resolved.append({"name": name, "confidence": round(probabilities[index], 4)})
     resolved = resolved[:int(top_k)]
@@ -65,7 +71,7 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
         "feature_version": features_v3.FEATURE_VERSION,
         "windows": len(windows),
         "resolved": resolved,
-        "families": families,
+        "families": list(families.values()),
         "needs_review": needs_review,
         "oov_status": "not_calibrated",
     }
