@@ -33,11 +33,11 @@ DEFAULT_THRESHOLDS = {
     "cello": 0.4,
     "clarinet": 0.2,
     "flute": 0.2,
-    "mandolin": 0.2,
+    "mandolin": 0.4,
     "saxophone": 0.2,
     "synthesizer": 0.4,
     "trombone": 0.4,
-    "ukulele": 0.2,
+    "ukulele": 0.6,
     "violin": 0.4,
 }
 FAMILIES = {
