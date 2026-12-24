@@ -1,0 +1,87 @@
+"""器乐新思路实验版推理：v3 特征 + 钢琴证据门禁。"""
+
+import argparse
+import json
+import os
+import sys
+
+LIB = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if LIB not in sys.path:
+    sys.path.insert(0, LIB)
+
+from instruments import features_v3  # noqa: E402
+from instruments import model as instrument_model  # noqa: E402
+from mood.version import __version__  # noqa: E402
+from tools.dev import instrument_piano_gate as piano_gate  # noqa: E402
+
+ROOT = os.path.dirname(LIB)
+DEFAULT_MODEL = os.path.join(ROOT, "data", "open_datasets", "openmic_2018",
+                             "experiments", "v3_model", "instrument_model.json")
+
+
+def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
+            window_seconds=10.0, hop_seconds=5.0):
+    model_path = model_path or DEFAULT_MODEL
+    model = instrument_model.load(model_path)
+    document = features_v3.extract_file_v3(
+        path, window_seconds=window_seconds, hop_seconds=hop_seconds)
+    windows = document.get("windows") or []
+    if not windows:
+        return {"status": "no_strong_match", "resolved": [], "families": [],
+                "needs_review": [], "windows": 0}
+    window_probs = [instrument_model.forward(model, window["features"]) for window in windows]
+    probabilities = [sum(values[index] for values in window_probs) / len(window_probs)
+                     for index in range(len(model["classes"]))]
+    vector = [sum(window["features"][index] for window in windows) / len(windows)
+              for index in range(len(windows[0]["features"]))]
+    thresholds = model.get("thresholds") or [0.5] * len(model["classes"])
+    resolved = []
+    needs_review = []
+    families = []
+    for index, name in enumerate(model["classes"]):
+        threshold = max(float(thresholds[index]), float(min_confidence))
+        if probabilities[index] < threshold:
+            continue
+        if name == "piano":
+            passed, checks, _lookup = piano_gate.piano_evidence(vector)
+            if not passed:
+                needs_review.append({
+                    "candidate": "piano",
+                    "confidence": round(probabilities[index], 4),
+                    "reason": "missing_piano_evidence",
+                    "checks": checks,
+                })
+                families.append({
+                    "family": "keyboard_mallet",
+                    "members": ["piano", "organ", "accordion", "mallet_percussion"],
+                    "reason": "piano_evidence_missing",
+                    "source_candidate": "piano",
+                })
+                continue
+        resolved.append({"name": name, "confidence": round(probabilities[index], 4)})
+    resolved = resolved[:int(top_k)]
+    return {
+        "model_version": model.get("version"),
+        "feature_version": features_v3.FEATURE_VERSION,
+        "windows": len(windows),
+        "resolved": resolved,
+        "families": families,
+        "needs_review": needs_review,
+        "oov_status": "not_calibrated",
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="器乐新思路实验版推理")
+    parser.add_argument("audio")
+    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--min-confidence", type=float, default=0.5)
+    parser.add_argument("--top-k", type=int, default=20)
+    args = parser.parse_args(argv)
+    print(json.dumps(analyze(args.audio, args.model, args.min_confidence, args.top_k),
+                     ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

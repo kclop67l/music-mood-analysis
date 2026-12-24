@@ -1,0 +1,73 @@
+name: Download FSD50K OOV audit subset
+
+on:
+  workflow_dispatch:
+    inputs:
+      labels:
+        description: "Comma-separated FSD raw labels outside current 20 classes"
+        required: false
+        default: "Harp,Harmonica,Speech,Bird,Dog,Rain,Vehicle,Bell,Clapping,Computer_keyboard,Door,Telephone"
+      max_per_class:
+        description: "Max clips per OOV label"
+        required: false
+        default: "8"
+      threads:
+        description: "Per-file download threads"
+        required: false
+        default: "8"
+      retention_days:
+        description: "Artifact retention days"
+        required: false
+        default: "7"
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download FSD50K eval labels
+        run: |
+          mkdir -p data/open_datasets/instrument_external/oov_audit
+          curl -L --fail --retry 3 \
+            -o data/open_datasets/instrument_external/oov_audit/fsd50k_eval_full.csv \
+            "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/labels/eval.csv"
+
+      - name: Build OOV audit manifest
+        run: |
+          python lib/tools/dev/instrument_oov_subset.py \
+            --fsd-eval-csv data/open_datasets/instrument_external/oov_audit/fsd50k_eval_full.csv \
+            --out-dir data/open_datasets/instrument_external/oov_audit \
+            --labels "${{ inputs.labels }}" \
+            --max-per-class "${{ inputs.max_per_class }}"
+
+      - name: Download OOV audit clips
+        run: |
+          python lib/tools/dev/instrument_external_download.py \
+            --manifest data/open_datasets/instrument_external/oov_audit/oov_target_manifest.csv \
+            --url-template "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/eval/{item_id}.wav" \
+            --out-dir download/fsd50k_oov \
+            --threads "${{ inputs.threads }}" \
+            --chunk-size 1048576 \
+            --file-workers 4
+
+      - name: Package OOV audit clips
+        run: |
+          tar -czf fsd50k_oov_audit.tar.gz -C download/fsd50k_oov .
+
+      - name: Upload short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fsd50k-oov-audit
+          path: |
+            fsd50k_oov_audit.tar.gz
+            data/open_datasets/instrument_external/oov_audit/oov_target_manifest.csv
+            data/open_datasets/instrument_external/oov_audit/oov_subset_summary.json
+          retention-days: ${{ inputs.retention_days }}
