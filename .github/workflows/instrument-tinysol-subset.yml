@@ -1,0 +1,50 @@
+name: Download TinySOL real-recording subset
+
+on:
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: "Artifact retention days"
+        required: false
+        default: "7"
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Download TinySOL archive
+        run: |
+          mkdir -p download
+          curl -L --fail --retry 3 -o download/TinySOL.tar.gz \
+            "https://zenodo.org/records/3685367/files/TinySOL.tar.gz?download=1"
+
+      - name: Extract target real-recording instruments
+        run: |
+          python lib/tools/dev/instrument_tinysol_subset.py \
+            --archive download/TinySOL.tar.gz \
+            --out-dir download/tinysol_subset \
+            --manifest data/open_datasets/instrument_external/tinysol_manifest.csv \
+            --summary data/open_datasets/instrument_external/tinysol_subset_summary.json
+
+      - name: Package TinySOL subset
+        run: |
+          tar -czf tinysol_subset.tar.gz -C download/tinysol_subset .
+
+      - name: Upload short-lived artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tinysol-subset
+          path: |
+            tinysol_subset.tar.gz
+            data/open_datasets/instrument_external/tinysol_manifest.csv
+            data/open_datasets/instrument_external/tinysol_subset_summary.json
+          retention-days: ${{ inputs.retention_days }}
