@@ -38,7 +38,6 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
     resolved = []
     needs_review = []
     families = {}
-    family_members = ["piano", "organ", "accordion", "mallet_percussion"]
     for index, name in enumerate(model["classes"]):
         threshold = max(float(thresholds[index]), float(min_confidence))
         if probabilities[index] < threshold:
@@ -55,7 +54,7 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
                 family = class_gates.family_for(name)
                 if family:
                     record = families.setdefault(family, {
-                        "family": family, "members": family_members,
+                        "family": family, "members": class_gates.family_members(name),
                         "reasons": [], "source_candidates": [],
                     })
                     reason = "%s_evidence_missing" % name
