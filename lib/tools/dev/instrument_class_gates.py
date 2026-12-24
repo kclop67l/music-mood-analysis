@@ -10,8 +10,9 @@ if LIB not in sys.path:
 from instruments import features_v3  # noqa: E402
 from tools.dev import instrument_piano_gate as piano_gate  # noqa: E402
 
-ENABLED = ("piano", "organ", "mallet_percussion", "guitar", "bass", "cymbals", "trumpet")
-DRAFT_ONLY = ("accordion", "drums", "voice")
+ENABLED = ("piano", "organ", "mallet_percussion", "guitar", "bass", "cymbals",
+           "trumpet", "drums", "voice")
+DRAFT_ONLY = ("accordion",)
 FAMILIES = {
     "keyboard_mallet": ("piano", "organ", "accordion", "mallet_percussion"),
     "plucked_strings": ("guitar", "banjo", "mandolin", "ukulele"),
@@ -75,6 +76,20 @@ def evidence_checks(name, vector):
             "decay_s": features.get("decay_s", 0.0) >= 0.2,
             "high_ratio": features.get("high_ratio", 0.0) >= 0.35,
             "low_ratio": features.get("low_ratio", 1.0) <= 0.08,
+        }
+        return all(checks.values()), checks
+    if name == "drums":
+        checks = {
+            "low_ratio": features.get("low_ratio", 0.0) >= 0.15,
+            "silence_ratio": features.get("silence_ratio", 0.0) >= 0.05,
+            "zcr": features.get("zcr", 1e9) <= 1000.0,
+        }
+        return all(checks.values()), checks
+    if name == "voice":
+        checks = {
+            "harmonic_ratio": features.get("harmonic_ratio", 1.0) <= 0.45,
+            "zcr": features.get("zcr", 0.0) >= 1300.0,
+            "harmonicity": features.get("harmonicity", 1.0) <= 0.40,
         }
         return all(checks.values()), checks
     if name in DRAFT_ONLY:
