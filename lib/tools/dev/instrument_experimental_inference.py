@@ -66,7 +66,15 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
                 continue
         resolved.append({"name": name, "confidence": round(probabilities[index], 4)})
     resolved = resolved[:int(top_k)]
+    families = list(families.values())
+    if resolved:
+        status = "ok"
+    elif families or needs_review:
+        status = "needs_review"
+    else:
+        status = "no_strong_match"
     return {
+        "status": status,
         "model_version": model.get("version"),
         "feature_version": features_v3.FEATURE_VERSION,
         "evidence_threshold": (float(evidence_threshold) if evidence_threshold is not None
@@ -75,7 +83,7 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
                                 for name in class_gates.ENABLED},
         "windows": len(windows),
         "resolved": resolved,
-        "families": list(families.values()),
+        "families": families,
         "needs_review": needs_review,
         "oov_status": "not_calibrated",
     }
