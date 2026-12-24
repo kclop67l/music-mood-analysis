@@ -12,11 +12,12 @@ from tools.dev import instrument_piano_gate as piano_gate  # noqa: E402
 
 ENABLED = (
     "piano", "organ", "mallet_percussion", "guitar", "bass", "cymbals",
-    "trumpet", "drums", "voice", "accordion", "banjo", "cello",
-    "clarinet", "flute", "mandolin", "saxophone", "synthesizer",
-    "trombone", "ukulele", "violin",
+    "trumpet", "drums", "voice",
 )
-DRAFT_ONLY = ()
+DRAFT_ONLY = (
+    "accordion", "banjo", "cello", "clarinet", "flute", "mandolin",
+    "saxophone", "synthesizer", "trombone", "ukulele", "violin",
+)
 DEFAULT_THRESHOLDS = {
     "piano": 0.6,
     "organ": 0.9,
