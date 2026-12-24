@@ -20,7 +20,7 @@ DEFAULT_MODEL = os.path.join(ROOT, "data", "open_datasets", "openmic_2018",
 
 
 def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
-            window_seconds=10.0, hop_seconds=5.0, evidence_threshold=0.6):
+            window_seconds=10.0, hop_seconds=5.0, evidence_threshold=None):
     model_path = model_path or DEFAULT_MODEL
     model = instrument_model.load(model_path)
     document = features_v3.extract_file_v3(
@@ -69,7 +69,10 @@ def analyze(path, model_path=None, min_confidence=0.5, top_k=20,
     return {
         "model_version": model.get("version"),
         "feature_version": features_v3.FEATURE_VERSION,
-        "evidence_threshold": float(evidence_threshold),
+        "evidence_threshold": (float(evidence_threshold) if evidence_threshold is not None
+                               else "per_class"),
+        "evidence_thresholds": {name: class_gates.threshold_for(name)
+                                for name in class_gates.ENABLED},
         "windows": len(windows),
         "resolved": resolved,
         "families": list(families.values()),
@@ -84,7 +87,8 @@ def main(argv=None):
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--min-confidence", type=float, default=0.5)
     parser.add_argument("--top-k", type=int, default=20)
-    parser.add_argument("--evidence-threshold", type=float, default=0.6)
+    parser.add_argument("--evidence-threshold", type=float, default=None,
+                        help="覆盖所有类别的证据阈值；默认使用按类别阈值")
     args = parser.parse_args(argv)
     print(json.dumps(analyze(args.audio, args.model, args.min_confidence, args.top_k,
                              evidence_threshold=args.evidence_threshold),

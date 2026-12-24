@@ -13,6 +13,17 @@ from tools.dev import instrument_piano_gate as piano_gate  # noqa: E402
 ENABLED = ("piano", "organ", "mallet_percussion", "guitar", "bass", "cymbals",
            "trumpet", "drums", "voice")
 DRAFT_ONLY = ("accordion",)
+DEFAULT_THRESHOLDS = {
+    "piano": 0.6,
+    "organ": 0.9,
+    "mallet_percussion": 0.6,
+    "guitar": 0.6,
+    "bass": 0.65,
+    "cymbals": 0.8,
+    "trumpet": 0.8,
+    "drums": 0.6,
+    "voice": 0.6,
+}
 FAMILIES = {
     "keyboard_mallet": ("piano", "organ", "accordion", "mallet_percussion"),
     "plucked_strings": ("guitar", "banjo", "mandolin", "ukulele"),
@@ -97,8 +108,14 @@ def evidence_score(name, vector):
     return 1.0, {}
 
 
-def evidence_checks(name, vector, threshold=1.0):
+def threshold_for(name):
+    return DEFAULT_THRESHOLDS.get(name, 1.0)
+
+
+def evidence_checks(name, vector, threshold=None):
     score, checks = evidence_score(name, vector)
+    if threshold is None:
+        threshold = threshold_for(name)
     return score >= float(threshold), checks
 
 
@@ -114,5 +131,6 @@ def family_members(name):
     return list(FAMILIES.get(family, ()))
 
 
-__all__ = ["ENABLED", "DRAFT_ONLY", "FAMILIES", "evidence_score",
-           "evidence_checks", "family_for", "family_members"]
+__all__ = ["ENABLED", "DRAFT_ONLY", "FAMILIES", "DEFAULT_THRESHOLDS",
+           "evidence_score", "evidence_checks", "threshold_for",
+           "family_for", "family_members"]
