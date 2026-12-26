@@ -160,6 +160,9 @@ class EffnetService:
                    if name not in ("instrument", "voice", "genre")]
         if unknown:
             raise RuntimeError("unsupported capabilities: " + ", ".join(unknown))
+        disabled = [name for name in capabilities if name not in self.capabilities]
+        if disabled:
+            raise RuntimeError("service not started with capabilities: " + ", ".join(disabled))
         if not self.loaded:
             raise RuntimeError(self.load_error or "model not loaded")
         embedding = self._embedding(request.get("audio_path", ""))
